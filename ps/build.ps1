@@ -8,7 +8,11 @@ $ErrorActionPreference = 'Stop' # Stop on the first failed command instead of up
 $repoRoot = Split-Path -Parent $PSScriptRoot # Resolve paths relative to this repository, not the caller's directory.
 $sketchPath = Join-Path $repoRoot 'firmware\DollOS_P4' # Point Arduino CLI at the self-contained P4 sketch.
 $buildPath = Join-Path $repoRoot '.build' # Keep generated artifacts outside tracked source directories.
-$fqbn = 'esp32:esp32:esp32p4:FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=enabled,USBMode=hwcdc,CDCOnBoot=cdc' # Match CrowPanel flash/PSRAM and keep USB debug serial available.
+$fqbn = 'esp32:esp32:esp32p4:FlashSize=16M,PartitionScheme=custom,PSRAM=enabled,USBMode=hwcdc,CDCOnBoot=cdc' # Match CrowPanel flash/PSRAM and keep USB debug serial available.
+# PartitionScheme=custom selects firmware\DollOS_P4\partitions.csv. The stock schemes are
+# wrong here: the 16MB ones with a data partition give it subtype `fat`, and LittleFS looks
+# for one labelled `spiffs`. See that file's header. Note it also disables the IDE's overrun
+# warning -- the app slot is 6,553,600 bytes, whatever the reported percentage claims.
 
 $arduinoCliCommand = Get-Command arduino-cli -ErrorAction SilentlyContinue # Prefer an Arduino CLI already available on PATH.
 $bundledArduinoCli = Join-Path $env:LOCALAPPDATA 'Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe' # Check Arduino IDE's bundled CLI on Windows.
@@ -19,6 +23,7 @@ if ($arduinoCliCommand) { # Use the normal command path when one was discovered.
 } else {
     throw 'Arduino CLI was not found on PATH or inside Arduino IDE. Run ps\setup-toolchain.ps1 after installing it.' # Explain recovery.
 }
+
 
 & $arduinoCli compile --fqbn $fqbn --output-dir $buildPath $sketchPath # Build a fresh P4 image into the ignored artifact folder.
 if ($LASTEXITCODE -ne 0) { # Translate native-tool failure into a terminating PowerShell error.

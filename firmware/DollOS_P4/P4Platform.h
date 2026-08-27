@@ -1,3 +1,7 @@
 #pragma once
 
-bool p4PlatformBegin(); // Powers the P4 display rails and starts the panel, touch controller, and LVGL runtime.
+#include "DollPanel.h"
+
+extern DollPanel display; // The single CrowPanel display/touch device shared by the UI layer.
+
+bool p4PlatformBegin(); // Powers the touch rail and starts the MIPI panel, backlight, and GT911.

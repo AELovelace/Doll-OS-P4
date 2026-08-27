@@ -8,7 +8,7 @@ behind its own platform boundary.
 The first milestone is intentionally narrow:
 
 - initialize the 1024x600 EK79007 MIPI-DSI display;
-- initialize GT911 touch and the LVGL render task;
+- initialize GT911 touch;
 - open the external UART1 connector at 115200 8N1;
 - show received DS-Slave bytes and UART counters on screen; and
 - bridge the USB debug console to DS-Slave for bring-up commands.
@@ -30,18 +30,33 @@ and connect only RX, TX, and GND. Remove USB power before changing wiring.
 
 ## Toolchain
 
-The scaffold follows Elecrow's V1.1 Arduino example so that existing Doll-OS
-Arduino code can be moved over gradually. Required versions are pinned:
+Doll-OS renders its terminal with LovyanGFX sprites (`LGFX_Sprite` in the
+FNK0104 `terminal.ino`), so this port drives the panel with LovyanGFX too. That
+keeps the port and the code being ported on one graphics API, and LovyanGFX
+carries native ESP32-P4 support for every part of this board:
 
-- Arduino-ESP32 3.3.10;
-- ESP32_Display_Panel 1.0.4;
-- LVGL 8.3.11;
-- ESP32_IO_Expander 1.1.1; and
-- esp-lib-utils 0.2.3.
+| Component | V1.1 hardware | LovyanGFX driver |
+| --- | --- | --- |
+| Bus | MIPI-DSI, 2 lanes @ 1000 Mbps | `esp32p4/Bus_DSI` |
+| LCD | EK79007AD, 1024x600 | `esp32p4/Panel_EK79007` |
+| Touch | GT911 on I2C0 | `touch/Touch_GT911` |
+| Backlight | GPIO31 PWM | `Light_PWM` |
+
+`firmware/DollOS_P4/DollPanel.h` assembles those four into a single
+`LGFX_Device`, taking every pin and timing from `board_config.h`.
+
+Required versions are pinned:
+
+- Arduino-ESP32 3.3.10; and
+- LovyanGFX 1.2.25.
 
 Run `ps/setup-toolchain.ps1` after putting `arduino-cli` on `PATH`, then run
 `ps/build.ps1`. Upload is deliberately a separate command documented in
 [docs/HARDWARE_BUILD_GUIDE.md](docs/HARDWARE_BUILD_GUIDE.md).
+
+Build with `ps/build.ps1` rather than the Arduino IDE. The IDE defaults for
+ESP32-P4 are 4 MB flash with PSRAM disabled; this board is 16 MB with PSRAM,
+and the 1024x600 RGB565 framebuffer does not fit without it.
 
 ## Repository boundaries
 
@@ -51,5 +66,5 @@ the P4 hardware milestone is proven. Networking through the onboard ESP32-C6,
 audio, SD, and the full shell are later milestones; they are not silently
 stubbed into this first image.
 
-The Elecrow-derived panel configuration and LVGL port files retain their
-upstream license headers. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+`board_config.h` retains the pin and timing values from Elecrow's V1.1 example.
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

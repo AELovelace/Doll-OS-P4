@@ -16,9 +16,10 @@ if ($arduinoCliCommand) { # Use the normal command path when one was discovered.
 & $arduinoCli config init 2>$null # Ensure a CLI configuration exists; an existing config is left intact.
 & $arduinoCli core update-index # Refresh the official Arduino and configured vendor package indexes.
 & $arduinoCli core install 'esp32:esp32@3.3.10' # Pin the ESP32-P4-capable Arduino core used by this port.
-& $arduinoCli lib install 'ESP32_Display_Panel@1.0.4' # Install the panel abstraction matching Elecrow V1.1.
-& $arduinoCli lib install 'lvgl@8.3.11' # Install the LVGL major version used by Elecrow's V1.1 port layer.
-& $arduinoCli lib install 'ESP32_IO_Expander@1.1.1' # Install the exact IO-expander dependency bundled by Elecrow V1.1.
-& $arduinoCli lib install 'esp-lib-utils@0.2.3' # Install the exact utility dependency bundled by Elecrow V1.1.
+
+# LovyanGFX is the only display dependency. It carries native ESP32-P4 support for every part
+# of this board (Bus_DSI, Panel_EK79007, Touch_GT911) and is the same API the existing Doll-OS
+# terminal already draws with, so the port and the code being ported speak one graphics library.
+& $arduinoCli lib install 'LovyanGFX@1.2.25' # Pin the version whose P4 MIPI-DSI support this port was written against.
 
 Write-Host 'CrowPanel P4 toolchain is ready.' # Tell the handler the pinned dependency setup completed.

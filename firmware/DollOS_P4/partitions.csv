@@ -1,0 +1,25 @@
+# Custom 16MB partition table for the CrowPanel Advance ESP32-P4 V1.1.
+#
+# Copied from ../DS/partitions.csv -- same 16MB flash, same requirement. The stock
+# scheme this port was built against until Phase 3 (app3M_fat9M_16MB) cannot work:
+# its data partition is `ffat` (FAT), and LittleFS.begin() looks for one labelled
+# `spiffs`. Every config file, alias and .dapp lives on LittleFS, so that had to
+# change before Storage.ino could be ported at all.
+#
+# The layout keeps DS's shape: an ota_0-subtype app partition so boot_app0.bin's
+# slot-select still applies even though there is no app1/OTA in use, spiffs for
+# LittleFS, and coredump for crash postmortems. Sizes are DS's, unchanged.
+#
+# Dropping app1 is deliberate: this board is flashed over USB, not over the air,
+# so a second 6.4MB app slot would be dead space. That space goes to LittleFS.
+#
+# One sharp edge, from DS's own notes: with PartitionScheme=custom the core sets
+# upload.maximum_size to the full 16MB, so the reported percentage is meaningless
+# and no overrun warning fires. Watch the absolute byte count against 6,553,600.
+#
+# Name,     Type, SubType,  Offset,    Size,      Flags
+nvs,        data, nvs,      0x9000,    0x5000,
+otadata,    data, ota,      0xe000,    0x2000,
+app0,       app,  ota_0,    0x10000,   0x640000,
+spiffs,     data, spiffs,   0x650000,  0x9A0000,
+coredump,   data, coredump, 0xFF0000,  0x10000,
