@@ -136,6 +136,21 @@ void handleSlaveCommand(const String parts[], int partCount) {
     outLine("");
 }
 
+void handleStatusCommand(const String parts[], int partCount) {
+    outLine("");
+    outLine("Wi-Fi status", C_CYAN);
+    outLine("-----------");
+    if (wifiIsConnected() == 1) {
+        outLine("Router: connected", C_GREEN);
+        outLine("Router SSID: " + WiFi.SSID());
+        outLine("Station IP: " + WiFi.localIP().toString());
+        outLine("Signal: " + String(WiFi.RSSI()) + " dBm");
+    } else {
+        outLine("Router: disconnected", C_RED);
+    }
+    outLine("");
+}
+
 //sorted alphabetically for readability; lookup is a linear scan since the table is small.
 //Rows commented out below exist in DS and return in the phase named -- kept in place
 //rather than deleted so the diff against ../DS/CommandProcessor.ino stays readable.
@@ -158,13 +173,13 @@ static const CommandEntry commandTable[] = {
 //  { "ftp",    handleFtpCommand },        // Phase 6
 //  { "gb",     handleGbCommand },         // Phase 8
     { "help",   helpCommandHandler },
-//  { "ip",     handleIpCommand },         // Phase 6
+    { "ip",     handleIpCommand },
     { "ls",     handleLsCommand },
     { "mkdir",  handleMkdirCommand },
 //  { "motoko", handleMotokoCommand },     // Phase 6
 //  { "music",  handleMusicCommand },      // Phase 7
     { "mv",     handleMvCommand },
-//  { "ping",   handlePingCommand },       // Phase 6
+    { "ping",   handlePingCommand },
     { "pwd",    handlePwdCommand },
 //  { "radio",  handleRadioCommand },      // Phase 7
     { "reboot", handleRebootCommand },
@@ -173,11 +188,11 @@ static const CommandEntry commandTable[] = {
     { "settings", handleSettingsCommand },
     { "slave",  handleSlaveCommand },
 //  { "ssh",    handleSshCommand },        // Phase 6
-//  { "status", handleStatusCommand },     // Phase 6 (reports Wi-Fi, so nothing to say yet)
+    { "status", handleStatusCommand },
 //  { "telnet", handleTelnetCommand },     // Phase 6
     { "unalias", handleUnaliasCommand },
     { "uptime", handleUptimeCommand },
-//  { "wifi",   handleWifiCommand },       // Phase 6
+    { "wifi",   handleWifiCommand },
 };
 static const int commandTableSize = sizeof(commandTable) / sizeof(commandTable[0]);
 

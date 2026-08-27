@@ -15,11 +15,34 @@
 //   only the shape of the function survives. Resolving a dump therefore means
 //   feeding the stack words to GDB rather than reading frames off the screen.
 //
-//   Not ported: `battery` (no known battery/ADC divider on V1.1) and the NTP
-//   helpers (Phase 6, needs a radio).
+//   Not ported: `battery` (no known battery/ADC divider on V1.1).
 
 #include <esp_core_dump.h>
 #include <esp_heap_caps.h>
+#include <time.h>
+
+//   Network time (NTP), shared by Dapper's TLS path and the .dapp TIME opcode.
+bool ntpClockReady() {
+    return time(nullptr) >= 1700000000;
+}
+
+bool ntpEnsureClock(String& error, unsigned long timeoutMs, void (*yieldFn)()) {
+    if (ntpClockReady()) return true;
+    if (wifiIsConnected() != 1) {
+        error = "Wi-Fi is not connected";
+        return false;
+    }
+    configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+    unsigned long started = millis();
+    while (!ntpClockReady() && millis() - started < timeoutMs) {
+        yieldFn();
+    }
+    if (!ntpClockReady()) {
+        error = "clock synchronization failed; NTP time is not available";
+        return false;
+    }
+    return true;
+}
 
 //   PSRAM placement
 

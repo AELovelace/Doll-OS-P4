@@ -5,13 +5,17 @@ ESP32-P4 7.0-inch HMI Display, hardware/software V1.1**. The original FNK0104
 repository remains the working reference implementation while this port grows
 behind its own platform boundary.
 
-The first milestone is intentionally narrow:
+The current image includes:
 
-- initialize the 1024x600 EK79007 MIPI-DSI display;
-- initialize GT911 touch;
-- open the external UART1 connector at 115200 8N1;
-- show received DS-Slave bytes and UART counters on screen; and
-- bridge the USB debug console to DS-Slave for bring-up commands.
+- the 1024x600 EK79007 display, GT911 initialization, and DS-Slave UART keyboard;
+- the local shell, LittleFS commands, aliases/settings, bundled `.dapp` runtime,
+  Dapper, and the full editor;
+- the ESP-Hosted pin map for the onboard C6;
+- saved Wi-Fi provisioning plus `wifi`, `status`, `ip`, and `ping`; and
+- a single-client inbound Telnet shell on port 23.
+
+Phases 1-5 are hardware-verified. The Phase 6 network additions compile, but still
+need a live C6/Wi-Fi/Telnet test on this V1.1 panel before they are called working.
 
 ## UART1 wiring to DS-Slave
 
@@ -43,12 +47,15 @@ carries native ESP32-P4 support for every part of this board:
 | Backlight | GPIO31 PWM | `Light_PWM` |
 
 `firmware/DollOS_P4/DollPanel.h` assembles those four into a single
-`LGFX_Device`, taking every pin and timing from `board_config.h`.
+`LGFX_Device`, taking every pin and timing from `BoardPins.h`.
 
 Required versions are pinned:
 
 - Arduino-ESP32 3.3.10; and
-- LovyanGFX 1.2.25.
+- LovyanGFX 1.2.25;
+- ArduinoJson 7.4.2;
+- ESP32Ping 1.6; and
+- esp32ARP 0.1.3.
 
 Run `ps/setup-toolchain.ps1` after putting `arduino-cli` on `PATH`, then run
 `ps/build.ps1`. Upload is deliberately a separate command documented in
@@ -60,11 +67,12 @@ and the 1024x600 RGB565 framebuffer does not fit without it.
 
 ## Repository boundaries
 
-`firmware/DollOS_P4` owns CrowPanel-specific display, touch, power, and UART
-bring-up. Portable Doll-OS command/app code will move into `src/core` only after
-the P4 hardware milestone is proven. Networking through the onboard ESP32-C6,
-audio, SD, and the full shell are later milestones; they are not silently
-stubbed into this first image.
+`firmware/DollOS_P4` owns CrowPanel-specific display, touch, power, UART, and
+ESP-Hosted bring-up. Portable Doll-OS command/app files remain as diffable sketch
+tabs beside those platform seams while the port is active. Audio, SD, outbound
+network clients, FTP, Motoko, and Asuka remain later work; their shared call sites
+fail explicitly through `Pending.ino` rather than pretending hardware exists.
 
-`board_config.h` retains the pin and timing values from Elecrow's V1.1 example.
+`BoardPins.h` and `DollPanel.h` retain the pin and timing values from Elecrow's
+V1.1 examples.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

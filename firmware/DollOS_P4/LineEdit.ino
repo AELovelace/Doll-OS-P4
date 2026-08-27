@@ -91,9 +91,9 @@ static void handleCsiSequence(String& text, const String& params, char finalByte
 }
 
 //applies one already-fetched input byte to `text`, threading escape/CR context through `st`
-//so each input source keeps its own parse. echoCrlfToTelnet is retained from DS's signature
-//and is inert until Phase 6 -- keeping the parameter means the ported call sites that pass
-//it do not have to change when the socket comes back.
+//so each input source keeps its own parse. Telnet prompts ask this shared editor to echo
+//the accepted newline; the shell path leaves it false because echoCommandLine() owns that
+//line ending.
 LineInputResult processLineEditByte(String& text, uint8_t ch, LineEditState& st, bool echoCrlfToTelnet) {
     if (st.escState == UESC_GOT_ESC) {
         if (ch == '[') {
@@ -120,12 +120,18 @@ LineInputResult processLineEditByte(String& text, uint8_t ch, LineEditState& st,
 
     if (ch == '\r') {
         st.lastByteWasCR = true;
+        if (echoCrlfToTelnet && telnetClient && telnetClient.connected()) {
+            telnetClient.print("\r\n");
+        }
         return LINE_SUBMITTED;
     }
     if (ch == '\n') {
         if (st.lastByteWasCR) {
             st.lastByteWasCR = false;   //swallow the LF half of a CRLF pair already handled above
             return LINE_EDITING;
+        }
+        if (echoCrlfToTelnet && telnetClient && telnetClient.connected()) {
+            telnetClient.print("\r\n");
         }
         return LINE_SUBMITTED;
     }

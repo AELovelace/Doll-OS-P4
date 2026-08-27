@@ -15,38 +15,6 @@
 //   asking $wifi gets 0, not a fabricated address; WAVE reports failure rather than
 //   silently playing nothing and letting a script think it worked.
 
-//   ---- Phase 6: WiFiManager.ino ----
-
-//   DS returns 1 connected, 0 disconnected, -1 no credentials saved. With no radio
-//   link there is nothing to connect to, and 0 is what every caller already handles.
-int wifiIsConnected() {
-    return 0;
-}
-
-//   Called once per loop() in DS to re-establish a dropped link. Nothing to maintain.
-void maintainInternetConnection() {
-}
-
-//   ---- Phase 6: TelnetServer.ino ----
-
-//   The telnet client's own byte source and line editor. LineEdit.ino already holds the
-//   editor itself, shared by both sources; these two are the telnet-side feed into it.
-//   With no client ever connected they report "nothing waiting", which is exactly what
-//   AppRunner's INPUT and KEY opcodes do with them when only the keyboard is attached.
-int telnetReadFilteredByte() {
-    return -1;
-}
-
-LineInputResult readLineEditedInput(String& text) {
-    return LINE_NO_INPUT;
-}
-
-//   The full-screen Wi-Fi manager a .dapp can launch. Reports rather than silently
-//   returning, because a script that opened it deserves to know why nothing appeared.
-void runWifiManagerApp() {
-    outLine("wifi: no network hardware available on this board yet", C_RED);
-}
-
 //   ---- Phase 7: PadButtons.ino transport hooks ----
 
 //   PadButtons.ino routes a button-bar press to whatever owns the screen and the audio.
@@ -66,22 +34,16 @@ bool musicPadTransportBackground(PadButton button) {
 void ftpService() {
 }
 
-//   ---- Phase 6: SysInfo.ino's NTP helpers ----
-
-//   Real-clock sync over the network, used by the .dapp TIME opcode and by Dapper's
-//   certificate validation. Reports the reason rather than a bare false so TIME can
-//   print something a user can act on.
-bool ntpEnsureClock(String& error, unsigned long timeoutMs, void (*yieldFn)()) {
-    error = "no network on this board yet";
-    return false;
-}
-
 //   ---- Phase 7: Radio.ino ----
 
 void radioService() {
 }
 
 void radioAdjustVolume(int delta) {
+}
+
+bool musicHandleShellTerminate(uint8_t ch) {
+    return false;
 }
 
 int radioGetVolume() {

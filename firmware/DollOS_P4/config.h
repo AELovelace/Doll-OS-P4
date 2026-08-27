@@ -7,8 +7,15 @@
 //   DollOS_P4.ino's include list matches DS's and Phase 6 is an edit, not a new file.
 #pragma once
 
-//   Phase 6 -- Wi-Fi over the onboard ESP32-C6 (ESP-Hosted):
-//     STA_DEFAULT_SSID / STA_DEFAULT_PASSWORD, first-boot defaults only
+//   Inbound shell port. Kept as a named constant so this file stays aligned with
+//   DS and a future port change does not require touching shared global state.
+const uint16_t TELNET_PORT = 23;
+
+//Optional first-boot fallback. Leave blank in source; provision credentials with
+//`wifi manager` or `wifi save` so secrets remain in LittleFS instead of Git.
+const char* STA_DEFAULT_SSID = "";
+const char* STA_DEFAULT_PASSWORD = "";
+
+//   Later Phase 6 services add their own settings here:
 //     FTP_USER / FTP_PASS
 //     MOTOKO_DEFAULT_BROKER / MOTOKO_DEFAULT_PORT / MOTOKO_CLIENT_ID
-//     TELNET_PORT

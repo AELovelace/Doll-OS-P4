@@ -11,9 +11,11 @@ rather than cutting new ones.
 
 ## Status
 
-Milestone 1 (hardware proof-of-life) is done: the EK79007 panel is up over
-MIPI-DSI through LovyanGFX and the DS-Slave UART1 link is wired and counting
-bytes. Nothing in the phases below is started.
+Milestone 1 and Phases 1-5 are done and hardware-verified: the EK79007 panel,
+DS-Slave keyboard, local shell, storage commands, `.dapp` runtime, Dapper, and
+editor are running on the V1.1 board. Phase 6 is in progress: the C6 pin map,
+saved-network manager, inbound Telnet server, NTP, `status`, `ip`, and `ping`
+compile, but have not yet passed a live network test.
 
 ## The hardware delta that drives everything
 
@@ -24,7 +26,7 @@ bytes. Nothing in the phases below is started.
 | Panel access | SPI/QSPI, sprite pushed per frame | DPI framebuffer in PSRAM |
 | Touch | unused | GT911, live |
 | Input | telnet (primary) + DS-Slave UART | **DS-Slave UART only** until Wi-Fi exists |
-| Wi-Fi | native S3 radio | ESP32-C6 over 4-bit SDIO (ESP-Hosted), **not up** |
+| Wi-Fi | native S3 radio | ESP32-C6 over 4-bit SDIO; ported, live test pending |
 | SD | SD_MMC 4-bit | open question |
 | Audio | ES8311 codec over I2C | open question |
 | Flash | 16 MB | 16 MB |
@@ -32,14 +34,14 @@ bytes. Nothing in the phases below is started.
 
 Three consequences dominate the plan:
 
-1. **No radio yet.** The P4 has no Wi-Fi of its own. Everything networked — the
-   telnet server, `ssh`, `telnet`, `ftp`, `motoko`, `asuka`, `ping`, `ip`, and
-   Dapper's HTTPS installs — is blocked behind ESP-Hosted bring-up on the
-   onboard C6. That is a milestone of its own, not a line in this one.
-2. **DS-Slave is therefore the whole interface.** On DS the UART keyboard is a
-   convenience sitting next to telnet; here it is the only way in. So
-   `KeyboardSerial.ino` is promoted from second input path to first, and the
-   panel stops being a mirror of a telnet session and becomes the actual screen.
+1. **The radio is a co-processor.** The P4 has no Wi-Fi of its own. ESP-Hosted
+   must initialize the onboard C6 before any Arduino `WiFi` surface can work.
+   The pin map and first DS network surfaces are now ported; live association is
+   still the gate before the remaining clients can be validated.
+2. **DS-Slave remains the recovery interface.** It works without the C6, so
+   `KeyboardSerial.ino` is the primary local input and the panel is the actual
+   screen. The restored Telnet server becomes a second input only after Wi-Fi
+   associates successfully.
 3. **The panel is four times the pixels, and needs the back buffer anyway.**
    Phase 1 first tried to drop DS's full-screen `frameSprite` on the reasoning
    that the P4's DPI panel already *is* a framebuffer in PSRAM, so a sprite would
@@ -118,9 +120,11 @@ in.
 | `calc` `dice` `free` `alias` `settings` | port now | — |
 | `.dapp` runtime, bundled apps | port now | — |
 | `edit` | port now, full caps | PSRAM is present |
-| telnet server, `ssh`, `telnet`, `ftp` | blocked | ESP-Hosted on the C6 |
-| `motoko` `asuka` `ip` `ping` `netwatch` | blocked | ESP-Hosted on the C6 |
-| Dapper HTTPS install | blocked | ESP-Hosted on the C6 |
+| telnet server | ported, compile-only | live C6/Wi-Fi test |
+| `ip`, `ping`, `status`, NTP | ported, compile-only | live C6/Wi-Fi test |
+| `ssh`, outbound `telnet`, `ftp` | not ported | Phase 6 continuation |
+| `motoko`, `asuka`, `netwatch` | not ported | Phase 6 continuation |
+| Dapper HTTPS install | ported, unverified | live C6/Wi-Fi and TLS test |
 | `music` `radio` `DappSynth` | blocked | audio hardware unidentified |
 | `gb` (Gameboy) | deferred | audio, pad, and a 160x144 to 1024x600 scaler |
 | touch | new surface | no DS precedent — this board has GT911, DS never did |
@@ -258,10 +262,14 @@ seven against every pin the panel, touch and DS-Slave UART already own.
 core latches the map when the bus first comes up and refuses to change it after,
 so ordering is load-bearing.
 
-What remains for the rest of Phase 6: `WiFiManager.ino`, the telnet server,
-`Ssh.ino`, `TelnetClient.ino`, `FtpServer.ino`, `IPTools.ino`, `Ping.ino`,
-`Motoko.ino`, `Asuka.ino`, and Dapper's installer. `Output.ino`'s socket half
-and every `telnetClient` guard in the tree are already written and waiting.
+The first Phase 6 slice is now present: `WiFiManager.ino`, `TelnetServer.ino`,
+the NTP helper, `IPTools.ino`, and `Ping.ino`; setup/loop apply the hosted pins,
+attempt saved networks, start the server, and service both input sources. It
+builds with the pinned toolchain but remains device-unverified.
+
+What remains: `Ssh.ino`, `TelnetClient.ino`, `FtpServer.ino`, `Motoko.ino`,
+`Asuka.ino`, and `netwatch`, followed by live Dapper HTTPS validation.
+`Output.ino`'s socket half and every `telnetClient` guard are already active.
 
 ### Known instability on this board
 

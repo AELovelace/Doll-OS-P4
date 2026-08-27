@@ -73,8 +73,8 @@ public:
         {
             auto cfg = _touch.config();
             cfg.i2c_port = 0;                       // GT911 sits on I2C0 alongside nothing else Doll-OS uses.
-            cfg.pin_scl = I2C_SCL_PIN;             // GPIO46 per board_config.h.
-            cfg.pin_sda = I2C_SDA_PIN;             // GPIO45 per board_config.h.
+            cfg.pin_scl = I2C_SCL_PIN;             // GPIO46 per BoardPins.h.
+            cfg.pin_sda = I2C_SDA_PIN;             // GPIO45 per BoardPins.h.
             cfg.pin_int = TOUCH_INT_PIN;           // GPIO42; also selects the GT911 address during reset.
             cfg.pin_rst = TOUCH_RESET_PIN;           // GPIO40 releases the controller from reset.
             cfg.freq = 400000;                      // GT911 supports fast-mode I2C; keeps polling cheap.

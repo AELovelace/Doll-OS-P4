@@ -6,8 +6,8 @@
 //   DS-Slave BLE-keyboard bridge over UART1 is the keyboard. See
 //   docs/PORT-FROM-DS.md for the full plan and what each phase adds.
 //
-//   Phase 1 (current): display, output seam, boot splash. Nothing reads input yet --
-//   Phase 2 brings KeyboardSerial.ino and the command processor across.
+//   Phases 1-5 provide the local shell and apps. Phase 6 is now in progress: the
+//   hosted C6 link, saved-network manager, and inbound telnet shell are present.
 #include <Arduino.h>
 #include "BoardPins.h"
 #include "config.h"
@@ -81,15 +81,23 @@ void setup() {
     Serial.println("[boot] storage OK");
     Serial.flush();
 
-    //bring the co-processor link up and say whether the C6 answered. Nothing depends
-    //on it yet -- the network stack is still Phase 6 -- but a silent failure here is
-    //the thing that would make all of that look broken later.
+    //Bring the co-processor link up, report whether the C6 answered, then try the
+    //saved network list. No source-controlled credentials are used; an empty store
+    //simply leaves the local panel/keyboard shell available for `wifi manager`.
     Serial.println("[boot] ESP32-C6 link...");
     Serial.flush();
     WiFi.mode(WIFI_STA);
     hostedReportStatusSerial();
+    connectToInternet();
 
-    //   Phase 6 continues: connectToInternet(), telnetServer.begin().
+    telnetServer.begin();
+    telnetServer.setNoDelay(true);
+    Serial.printf("[boot] telnet server listening on port %u\n", TELNET_PORT);
+    if (wifiIsConnected() == 1) {
+        Serial.printf("[boot] station IP: %s\n", WiFi.localIP().toString().c_str());
+    } else {
+        Serial.println("[boot] Wi-Fi not connected; use `wifi manager` locally");
+    }
 
     delay(600);           //let the splash actually be seen before the shell paints over it
     outClearScreen();
@@ -97,6 +105,11 @@ void setup() {
     outLine("DOLL-OS on " + String(DOLL_BOARD_NAME), C_PINK);
     outLine("");
     outLine("Type 'help' for commands. Keyboard is DS-Slave over UART1.", C_YELLOW);
+    if (wifiIsConnected() == 1) {
+        outLine("Telnet: " + WiFi.localIP().toString() + ":" + String(TELNET_PORT), C_GREEN);
+    } else {
+        outLine("Wi-Fi offline. Run 'wifi manager' to provision it.", C_YELLOW);
+    }
     outLine("");
     setActiveInput(shellPrompt(), "", false);
     printPrompt();
@@ -104,11 +117,13 @@ void setup() {
 }
 
 void loop() {
+    acceptTelnetClient();
+    readTelnetClient();
     readKeyboardSerial();   //keystrokes from the DS-Slave BLE-keyboard bridge
     padButtonService();     //acts on a DS-Slave button-bar press parked by the reader above
     ledService();
-    //   Phase 6: acceptTelnetClient(), readTelnetClient(), maintainInternetConnection(),
-    //            ftpService().
+    maintainInternetConnection();
+    //   Later Phase 6: ftpService() when FtpServer.ino lands.
     drawDisplayFrame();     //repaints only the bands that changed this tick
     delay(1);
 }

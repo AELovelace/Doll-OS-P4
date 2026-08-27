@@ -21,5 +21,8 @@ if ($arduinoCliCommand) { # Use the normal command path when one was discovered.
 # of this board (Bus_DSI, Panel_EK79007, Touch_GT911) and is the same API the existing Doll-OS
 # terminal already draws with, so the port and the code being ported speak one graphics library.
 & $arduinoCli lib install 'LovyanGFX@1.2.25' # Pin the version whose P4 MIPI-DSI support this port was written against.
+& $arduinoCli lib install 'ArduinoJson@7.4.2' # Dapper catalog parsing and .dapp JSON support.
+& $arduinoCli lib install 'ESP32Ping@1.6' # Provide the `ping` command and the ICMP half of `ip scan`.
+& $arduinoCli lib install 'esp32ARP@0.1.3' # Provide `ip arp` using the same library and API as DS.
 
 Write-Host 'CrowPanel P4 toolchain is ready.' # Tell the handler the pinned dependency setup completed.

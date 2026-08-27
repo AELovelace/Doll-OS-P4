@@ -29,7 +29,7 @@
 //   normally and evaluates false. AppRunner.ino alone has fifteen such call sites.
 //   Faking them would have meant editing ported code; this way nothing is edited
 //   and Phase 6 is a matter of making the link actually carry traffic.
-WiFiServer telnetServer(23);
+WiFiServer telnetServer(TELNET_PORT);
 WiFiClient telnetClient;
 //   P4Platform.h pulls in DollPanel.h and declares both the panel device and the
 //   board bring-up entry point.
@@ -75,6 +75,15 @@ struct LineEditState {
     UserEscState escState = UESC_NONE;
     String escParams = "";
     bool lastByteWasCR = false;
+};
+
+//WiFiManager.ino: ordered, file-backed station credentials. This type must live
+//here because Arduino hoists prototypes for helpers accepting WifiCredential arrays
+//above the tab-local implementation.
+static const int WIFI_MAX_SAVED_NETWORKS = 16;
+struct WifiCredential {
+    String ssid;
+    String password;
 };
 
 //   Shell command history ring, recalled with Up/Down at the prompt. commandHistoryDraft

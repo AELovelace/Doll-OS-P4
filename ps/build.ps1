@@ -25,7 +25,7 @@ if ($arduinoCliCommand) { # Use the normal command path when one was discovered.
 }
 
 
-& $arduinoCli compile --fqbn $fqbn --output-dir $buildPath $sketchPath # Build a fresh P4 image into the ignored artifact folder.
+& $arduinoCli compile --warnings all --fqbn $fqbn --output-dir $buildPath $sketchPath # Build a fresh P4 image and surface porting warnings.
 if ($LASTEXITCODE -ne 0) { # Translate native-tool failure into a terminating PowerShell error.
     throw "CrowPanel build failed with exit code $LASTEXITCODE." # Prevent an upload after a failed compilation.
 }
