@@ -4,20 +4,22 @@
 //   every mutation helper) is byte-identical, because none of it touches the
 //   display or the input path.
 //
-//   The one substantive difference is that the SD half is inert. The V1.1 SD wiring
-//   is not known yet (docs/PORT-FROM-DS.md, "Risks and open questions"), so
-//   initStorage() never calls SD_MMC.begin() and sdCardMounted stays false. The /sd
-//   branch of the namespace is kept anyway: every guard, every "SD not mounted"
-//   message and every routing decision is already in place, so bringing the card up
-//   later is a matter of filling in initStorage() and routePath()'s one return.
-//
-//   Consequence worth knowing: routePath() returns a null `fs` for /sd paths, since
-//   there is no SD_MMC object to point at. That is safe because every caller checks
-//   ensureMountedForPath() or sdCardMounted before dereferencing -- and it fails
-//   loudly rather than silently operating on the wrong filesystem if one ever does
-//   not.
+//   The P4-specific difference is the onboard V1.1 slot: Elecrow wires it as 1-bit
+//   SDMMC on GPIO43/44/39. initStorage() uses the same 10 MHz ceiling and no-format
+//   policy as Elecrow's example, while the rest of this file keeps DS's /sd namespace.
+
+//SimpleFTPServer defines FF_MAX_LFN for its command buffers before this later
+//alphabetical sketch tab pulls in FatFs. Let FatFs publish its own configured value
+//without a macro-redefinition warning; the FTP class declarations are already parsed.
+#ifdef FF_MAX_LFN
+#undef FF_MAX_LFN
+#endif
+#include <esp_vfs_fat.h>
+#include <sdmmc_cmd.h>
+#include <driver/sdmmc_host.h>
 
 static bool internalStorageInitialized = false;
+static sdmmc_card_t* dollSdCard = nullptr;
 
 bool ensureSystemConfDirectory() {
     const char* dirs[] = { "/system", "/system/conf" };
@@ -71,13 +73,46 @@ void initInternalStorage() {
 void initStorage() {
     initInternalStorage();
 
-    //   The SD card is not brought up. DS calls SD_MMC.setPins() with its six SDMMC
-    //   pins here and widens the task watchdog around SD_MMC.begin(), because with no
-    //   card inserted the driver's retry loop can run long enough to trip it. Neither
-    //   is possible yet: BoardPins.h deliberately does not define SD_MMC_* pins, since
-    //   guessing them is the one class of mistake that reaches hardware.
-    ledSetSdMounted(false);
-    Serial.println("SD: not wired on this board yet (see docs/PORT-FROM-DS.md)");
+    sdCardMounted = false;
+    esp_vfs_fat_sdmmc_mount_config_t mountConfig = {
+        .format_if_mount_failed = false,
+        .max_files = 5,
+        .allocation_unit_size = 16 * 1024,
+        .disk_status_check_enable = false,
+        .use_one_fat = false,
+    };
+
+    sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    host.slot = SDMMC_HOST_SLOT_0;
+    host.max_freq_khz = SD_MMC_FREQUENCY_KHZ;
+
+    sdmmc_slot_config_t slotConfig = SDMMC_SLOT_CONFIG_DEFAULT();
+    slotConfig.clk = static_cast<gpio_num_t>(SD_MMC_CLK_PIN);
+    slotConfig.cmd = static_cast<gpio_num_t>(SD_MMC_CMD_PIN);
+    slotConfig.d0 = static_cast<gpio_num_t>(SD_MMC_D0_PIN);
+    slotConfig.width = 1;
+    slotConfig.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+
+    // 1-bit mode is required: the onboard C6 owns GPIO14-19, while the card slot
+    // exposes only CLK/CMD/D0 on the P4. Never auto-format a card after a mount error.
+    esp_err_t mountResult = esp_vfs_fat_sdmmc_mount(
+        "/sdcard", &host, &slotConfig, &mountConfig, &dollSdCard);
+    sdCardMounted = mountResult == ESP_OK;
+    ledSetSdMounted(sdCardMounted);
+
+    if (!sdCardMounted) {
+        Serial.printf("SD: no FAT card mounted (%s); /sd remains unavailable\n",
+                      esp_err_to_name(mountResult));
+        return;
+    }
+
+    DollFsMountpointAccess::set(SD_MMC, "/sdcard");
+
+    Serial.printf("SD: mounted /sd (%llu MB, 1-bit SDMMC at %d kHz)\n",
+                  static_cast<unsigned long long>(
+                      static_cast<uint64_t>(dollSdCard->csd.capacity) *
+                      dollSdCard->csd.sector_size / (1024ULL * 1024ULL)),
+                  SD_MMC_FREQUENCY_KHZ);
 }
 
 //lists one directory of a mounted filesystem into the terminal.
@@ -119,13 +154,13 @@ void listDirectory(fs::FS& fs, const String& path, bool showSdMount, bool isSd) 
 
 //routes an absolute path in the unified namespace to the physical filesystem that owns it.
 //Paths at or under SD_MOUNT map onto the SD card with the mount prefix stripped; everything
-//else is LittleFS. See this file's header for why the SD branch carries a null fs today.
+//else is LittleFS.
 RoutedPath routePath(const String& resolvedPath) {
     bool onSd = (resolvedPath == SD_MOUNT) || resolvedPath.startsWith(SD_MOUNT + "/");
     if (onSd) {
         String realPath = resolvedPath.substring(SD_MOUNT.length());
         if (realPath.length() == 0) realPath = "/";
-        return { nullptr, realPath, true };
+        return { &SD_MMC, realPath, true };
     }
     return { &LittleFS, resolvedPath, false };
 }
@@ -219,7 +254,7 @@ static String childPathOf(const String& parentResolved, bool parentIsSd, const S
 
 static bool ensureMountedForPath(const String& commandName, const RoutedPath& r) {
     if (r.isSd && !sdCardMounted) {
-        outLine(commandName + ": SD is not available on this board yet", C_RED);
+        outLine(commandName + ": SD card is not mounted", C_RED);
         return false;
     }
     return true;

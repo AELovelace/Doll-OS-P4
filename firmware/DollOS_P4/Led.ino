@@ -44,6 +44,7 @@ void ledSetWifiConnected(bool connected) {}
 void ledSetFtpActive(bool active) {}
 void ledSetTelnetConnected(bool connected) {}
 void ledSetKeyboardActive(bool active) {}
+void ledSetRadioState(RadioState state) {}
 
 void ledSetAppOverrideRgb(uint8_t red, uint8_t green, uint8_t blue) {}
 void ledSetAppOverrideRgbLong(long red, long green, long blue) {}

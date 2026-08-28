@@ -1,17 +1,18 @@
 //   DollOS_P4.ino
 //   entry point -- the CrowPanel Advance ESP32-P4 7.0-inch V1.1 port of DS.
 //
-//   Where DS is driven by telnet with its panel as a mirror, this board has no radio
-//   of its own yet, so the relationship inverts: the panel is the screen and the
-//   DS-Slave BLE-keyboard bridge over UART1 is the keyboard. See
+//   Where DS is driven by telnet with its panel as a mirror, this board uses the
+//   hosted C6 for networking: the panel is the screen and the DS-Slave
+//   BLE-keyboard bridge over UART1 is the keyboard. See
 //   docs/PORT-FROM-DS.md for the full plan and what each phase adds.
 //
-//   Phases 1-5 provide the local shell and apps. Phase 6 is now in progress: the
-//   hosted C6 link, saved-network manager, and inbound telnet shell are present.
+//   Phases 1-5 provide the local shell and apps. Phase 6 networking and Phase 7
+//   audio are code-complete and awaiting their live-device validation passes.
 #include <Arduino.h>
 #include "BoardPins.h"
 #include "config.h"
 #include "global.h"
+#include "src/AudioHardware.h"
 
 void setup() {
     Serial.begin(115200);
@@ -39,6 +40,7 @@ void setup() {
     enablePsramHeap();
 
     ledBegin();
+    DollAudioHardware::prepare();   //hold the active-low speaker amplifiers in shutdown until playback
 
     //   Correct the ESP32-C6 SDIO pin map before anything can touch WiFi. The core
     //   latches the map when the bus first comes up and refuses to change it after,
@@ -121,9 +123,10 @@ void loop() {
     readTelnetClient();
     readKeyboardSerial();   //keystrokes from the DS-Slave BLE-keyboard bridge
     padButtonService();     //acts on a DS-Slave button-bar press parked by the reader above
+    ftpService();           //advances an active FTP transfer without blocking the shell
+    radioService();         //prints task-side playback notices without blocking the decoder
     ledService();
     maintainInternetConnection();
-    //   Later Phase 6: ftpService() when FtpServer.ino lands.
     drawDisplayFrame();     //repaints only the bands that changed this tick
     delay(1);
 }

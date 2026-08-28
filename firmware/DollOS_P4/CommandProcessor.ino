@@ -157,7 +157,7 @@ void handleStatusCommand(const String parts[], int partCount) {
 static const CommandEntry commandTable[] = {
     { "alias",  handleAliasCommand },
     { "apps",   handleAppsCommand },
-//  { "asuka",  handleAsukaCommand },      // Phase 6
+    { "asuka",  handleAsukaCommand },
 //  { "battery", handleBatteryCommand },   // no battery/ADC divider known on V1.1
     { "c6",     handleC6Command },
     { "calc",   handleCalcCommand },
@@ -170,26 +170,26 @@ static const CommandEntry commandTable[] = {
     { "dice",   handleDiceCommand },
     { "edit",   handleEditCommand },
     { "free",   handleFreeCommand },
-//  { "ftp",    handleFtpCommand },        // Phase 6
-//  { "gb",     handleGbCommand },         // Phase 8
+    { "ftp",    handleFtpCommand },
+    { "gb",     handleGbCommand },
     { "help",   helpCommandHandler },
     { "ip",     handleIpCommand },
     { "ls",     handleLsCommand },
     { "mkdir",  handleMkdirCommand },
-//  { "motoko", handleMotokoCommand },     // Phase 6
-//  { "music",  handleMusicCommand },      // Phase 7
+    { "motoko", handleMotokoCommand },
+    { "music",  handleMusicCommand },
     { "mv",     handleMvCommand },
     { "ping",   handlePingCommand },
     { "pwd",    handlePwdCommand },
-//  { "radio",  handleRadioCommand },      // Phase 7
+    { "radio",  handleRadioCommand },
     { "reboot", handleRebootCommand },
     { "rm",     handleRmCommand },
     { "run",    handleRunCommand },
     { "settings", handleSettingsCommand },
     { "slave",  handleSlaveCommand },
-//  { "ssh",    handleSshCommand },        // Phase 6
+    { "ssh",    handleSshCommand },
     { "status", handleStatusCommand },
-//  { "telnet", handleTelnetCommand },     // Phase 6
+    { "telnet", handleTelnetCommand },
     { "unalias", handleUnaliasCommand },
     { "uptime", handleUptimeCommand },
     { "wifi",   handleWifiCommand },

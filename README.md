@@ -11,11 +11,21 @@ The current image includes:
 - the local shell, LittleFS commands, aliases/settings, bundled `.dapp` runtime,
   Dapper, and the full editor;
 - the ESP-Hosted pin map for the onboard C6;
+- the onboard microSD slot as 1-bit SDMMC, exposed to the shell at `/sd`;
 - saved Wi-Fi provisioning plus `wifi`, `status`, `ip`, and `ping`; and
-- a single-client inbound Telnet shell on port 23.
+- inbound and outbound Telnet, outbound SSH, Motoko MQTT chat, opt-in FTP, and
+  native Asuka chat against a runtime-configured raw llama.cpp endpoint; and
+- direct-I2S `.dapp` synthesis, internet radio, and the `/sd/music` player through
+  the board's dual NS4168 amplifiers; and
+- the `gb` Game Boy / Game Boy Color emulator with a recursive `/sd/gb`
+  picker, 4x DSI scaler, DS-Slave gamepad controls, sound, SRAM, and save states.
 
-Phases 1-5 are hardware-verified. The Phase 6 network additions compile, but still
-need a live C6/Wi-Fi/Telnet test on this V1.1 panel before they are called working.
+Phases 1-5 are hardware-verified. The Phase 6 network additions and SD mount
+compile, but still need live C6/Wi-Fi/Telnet and inserted-card tests on this V1.1
+panel before they are called working. The Phase 7 direct-I2S output is now
+audible on hardware; radio streaming, SD music, synth, channel order, and
+volume/mute still need their focused device tests. Phase 8 compiles and awaits
+its first ROM/controller/display/audio hardware run.
 
 ## UART1 wiring to DS-Slave
 
@@ -53,9 +63,13 @@ Required versions are pinned:
 
 - Arduino-ESP32 3.3.10; and
 - LovyanGFX 1.2.25;
-- ArduinoJson 7.4.2;
-- ESP32Ping 1.6; and
-- esp32ARP 0.1.3.
+- ArduinoJson 7.4.3;
+- ESP32Ping 1.6;
+- esp32ARP 0.1.3;
+- LibSSH-ESP32 5.8.0; and
+- PubSubClient 2.8; and
+- SimpleFTPServer 3.0.2; and
+- ESP32-audioI2S-master 3.4.4.
 
 Run `ps/setup-toolchain.ps1` after putting `arduino-cli` on `PATH`, then run
 `ps/build.ps1`. Upload is deliberately a separate command documented in
@@ -67,11 +81,12 @@ and the 1024x600 RGB565 framebuffer does not fit without it.
 
 ## Repository boundaries
 
-`firmware/DollOS_P4` owns CrowPanel-specific display, touch, power, UART, and
-ESP-Hosted bring-up. Portable Doll-OS command/app files remain as diffable sketch
-tabs beside those platform seams while the port is active. Audio, SD, outbound
-network clients, FTP, Motoko, and Asuka remain later work; their shared call sites
-fail explicitly through `Pending.ino` rather than pretending hardware exists.
+`firmware/DollOS_P4` owns CrowPanel-specific display, touch, power, UART,
+ESP-Hosted, SDMMC, and direct-I2S amplifier bring-up. Portable Doll-OS
+command/app files remain as diffable sketch tabs beside those platform seams
+while the port is active. Phase 6 networking, the remaining Phase 7 audio
+surfaces, and Phase 8 Game Boy emulation still need their focused live-device
+validation.
 
 `BoardPins.h` and `DollPanel.h` retain the pin and timing values from Elecrow's
 V1.1 examples.

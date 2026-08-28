@@ -6,17 +6,18 @@
 //   visible here or the hoisted prototypes fail to parse. Kept deliberately
 //   diffable against ../DS/global.h -- same names, same ordering.
 //
-//   What is NOT here yet, and why: this board has no working radio (Wi-Fi arrives
-//   over the onboard ESP32-C6 via ESP-Hosted, a milestone of its own) and no
-//   identified audio hardware. The Arduino WiFi API itself compiles on the P4, so
-//   the types below are real rather than faked -- what is missing is the link, not
-//   the API. Symbols that genuinely have no implementation yet live in Pending.ino,
-//   each naming the phase that replaces it. See docs/PORT-FROM-DS.md.
+//   Board-specific display, storage, hosted-network, and audio details stay behind
+//   their platform seams. Portable command/app types remain aligned with DS so the
+//   source tabs can stay diffable. Symbols for genuinely absent hardware live in
+//   Pending.ino and fail explicitly. See docs/PORT-FROM-DS.md.
 #pragma once
 
 #include <Arduino.h>
 #include <WiFi.h>
 #include <ArduinoJson.h>
+//Radio.ino has a callback whose parameter is Audio::msg_t. Arduino hoists that
+//prototype above tab-local includes, so the type must be visible from global.h.
+#include "Audio.h"
 #include "BoardPins.h"
 
 //   The telnet server and its one connected client. DOLL-OS permits a single
@@ -45,9 +46,9 @@ LGFX_Sprite frameSprite(&display);
 const int DISPLAY_WIDTH = PANEL_WIDTH;
 const int DISPLAY_HEIGHT = PANEL_HEIGHT;
 
-//   Bar heights and padding, re-derived for 1024x600. DS uses 16/20/4 against a
-//   480x320 panel with a 6x8 font; this port runs a 12pt monospace face roughly
-//   three times that size, so every one of these scales with it.
+//   Bar heights and padding, re-derived for 1024x600. The status face remains 9pt
+//   and the command band deliberately keeps breathing room around the 9pt terminal
+//   face, so these bands need not shrink with the glyph-width adjustment.
 const int DISPLAY_STATUS_BAR_HEIGHT = 28;
 const int DISPLAY_COMMAND_BAR_HEIGHT = 36;
 const int DISPLAY_PADDING = 8;
@@ -167,10 +168,10 @@ unsigned long displayLastStatusRefresh = 0;
 const unsigned long DISPLAY_CURSOR_BLINK_MS = 500;   //half-period: on 500ms, off 500ms
 bool displayLastCursorPhase = false;                 //phase drawn last frame, to detect a flip
 
-//   Scrollback. DS caps at 200 rows because its rows live alongside WiFi and TLS in
-//   8 MB of PSRAM; this board has PSRAM and no radio competing for it yet, so the ring
-//   is deeper. Row width stays at DS's 128: the 12pt font gives ~72 columns at 1024 px,
-//   fewer than DS's 6x8 font gives at 480, so the per-row cap did not need to grow.
+//   Scrollback. DS caps at 200 rows because its rows share 8 MB of PSRAM with WiFi,
+//   TLS, and audio. This board has 32 MB, so the ring is deeper. Row width stays at
+//   DS's 128: the current 9pt font gives ~91 columns at
+//   1024 px, so the per-row cap still does not need to grow.
 const int DISPLAY_HISTORY_MAX_LINES = 500;
 const int DISPLAY_HISTORY_ROW_MAX_CHARS = 128;
 struct DisplayHistoryRow {
@@ -222,6 +223,10 @@ struct DisplayStreamState {
     bool crPending = false;
 };
 
+extern WiFiClient remoteTelnetClient;
+extern AnsiFilterState remoteTelnetAnsi;
+extern DisplayStreamState remoteTelnetDisplayStream;
+
 //which DisplayStreamState currently "owns" the last row in displayHistoryRows --
 //nullptr = no stream owns an open row right now
 DisplayStreamState* displayOpenRowOwner = nullptr;
@@ -230,16 +235,57 @@ void displayStreamReset(DisplayStreamState& st);
 void displayStreamNewline(DisplayStreamState& st);
 void displayStreamPutChar(DisplayStreamState& st, char ch, uint16_t color);
 void displayStreamCarriageReturn(DisplayStreamState& st);
+void displayStreamErase(DisplayStreamState& st, DisplayEraseKind kind);
+void displayStreamBackspace(DisplayStreamState& st);
+bool ansiFilterByte(AnsiFilterState& st, uint8_t ch, uint16_t defaultColor,
+                    uint16_t& color, char& outCh, bool& colorChanged,
+                    bool& isBackspace, bool& isCarriageReturn,
+                    DisplayEraseKind& erase);
+
+//Shared modal loop for character-oriented remote sessions. TelnetClient.ino uses
+//it now; Ssh.ino will reuse the same transport-neutral input/display loop later in
+//Phase 6. This must be visible here because Arduino hoists subclass prototypes.
+class RemoteSession {
+public:
+    virtual ~RemoteSession() {}
+    void run();
+
+protected:
+    virtual void pumpIncoming() = 0;
+    virtual bool isClosed() = 0;
+    virtual void sendBytes(const String& bytes) = 0;
+    virtual void onClosed() {}
+    virtual String backspaceBytes() { return "\x7f"; }
+
+private:
+    void runInlineCommandPrompt();
+};
 
 //   Storage. DOLL-OS presents one path namespace across two filesystems: LittleFS at the
 //   root, and the SD card mounted under SD_MOUNT. routePath() (Storage.ino) maps an
 //   absolute path in that namespace onto whichever physical filesystem owns it.
 //
-//   sdCardMounted is never true in this port yet -- the V1.1 SD wiring is still an open
-//   question (docs/PORT-FROM-DS.md). The namespace keeps its /sd branch regardless, so
-//   every path, message and guard behaves exactly as DS's does the moment it can mount.
+//   The V1.1 onboard slot is mounted as 1-bit SDMMC. The shell exposes it at /sd even
+//   though Arduino's physical VFS mount remains /sdcard; routePath() strips the logical
+//   prefix before handing paths to the FAT filesystem facade below.
 #include <FS.h>
 #include <LittleFS.h>
+#include <SD_MMC.h>
+#include <vfs_api.h>
+
+// Storage.ino mounts with Elecrow's IDF configuration instead of SD_MMC.begin(),
+// because the latter would pulse the generic Function-EV-Board's GPIO45 SD-power
+// pin over this board's touch SDA. Once the safe mount succeeds, this narrow helper
+// attaches the existing SD_MMC filesystem facade to that VFS mount. It changes no
+// SDMMC driver state; it only gives ported code and SimpleFTPServer their expected
+// Arduino FS object.
+class DollFsMountpointAccess : public fs::FS {
+public:
+    static void set(fs::FS& target, const char* path) {
+        auto implMember = &DollFsMountpointAccess::_impl;
+        (target.*implMember)->mountpoint(path);
+    }
+};
 
 bool sdCardMounted = false;
 const String SD_MOUNT = "/sd";
@@ -318,6 +364,65 @@ struct DapperInstalled {
 //   prototype reason: KeyboardSerial.ino takes one as a parameter and sorts above
 //   PadButtons.ino in the concatenated build.
 enum PadButton { PAD_BTN_NONE, PAD_BTN_START, PAD_BTN_SELECT, PAD_BTN_B, PAD_BTN_A };
+
+//   Background radio/player state. The P4 port uses the CrowPanel's direct-I2S
+//   NS4168 amplifiers; the command/task state remains identical to DS.
+enum RadioState { RADIO_OFF, RADIO_CONNECTING, RADIO_PLAYING, RADIO_PAUSED, RADIO_STOPPED, RADIO_ERROR };
+void ledSetRadioState(RadioState state);
+
+const int RADIO_VOLUME_MAX = 21;
+
+enum RadioCommandKind {
+    RADIO_CMD_NONE,
+    RADIO_CMD_PLAY,
+    RADIO_CMD_PLAY_FILE,
+    RADIO_CMD_PAUSE,
+    RADIO_CMD_STOP,
+    RADIO_CMD_VOLUME,
+    RADIO_CMD_SEEK,
+    RADIO_CMD_RELEASE
+};
+
+//   Music library/player. Fixed-width catalog records keep its large, long-lived
+//   allocation in one PSRAM slab rather than fragmenting internal memory.
+const int MUSIC_LIBRARY_MAX_TRACKS = 1024;
+const int MUSIC_PATH_MAX = 256;
+const int MUSIC_METADATA_MAX = 96;
+struct MusicTrack {
+    char path[MUSIC_PATH_MAX];
+    char title[MUSIC_METADATA_MAX];
+    char artist[MUSIC_METADATA_MAX];
+    char album[MUSIC_METADATA_MAX];
+    uint32_t fileSize;
+    uint16_t trackNumber;
+};
+
+struct MusicAlbum {
+    uint16_t firstTrack;
+    uint16_t trackCount;
+};
+
+struct MusicArtist {
+    uint16_t firstAlbum;
+    uint16_t albumCount;
+    uint16_t firstTrack;
+    uint16_t trackCount;
+};
+
+enum MusicView { MUSIC_VIEW_ROOT, MUSIC_VIEW_ARTISTS, MUSIC_VIEW_ALBUMS, MUSIC_VIEW_TRACKS };
+const int MUSIC_VIEW_COUNT = 4;
+const int MUSIC_ROOT_ROWS = 3;
+
+enum MusicKey {
+    MK_NONE, MK_CHAR, MK_ENTER, MK_ESCAPE, MK_ABORT, MK_BACKSPACE,
+    MK_UP, MK_DOWN, MK_LEFT, MK_RIGHT, MK_PAGE_UP, MK_PAGE_DOWN
+};
+struct MusicKeyState {
+    UserEscState esc = UESC_NONE;
+    String params = "";
+    unsigned long escAtMs = 0;
+    bool lastByteWasCR = false;
+};
 
 //   .dapp runtime types (AppRunner.ino). All of these live here for the same Arduino
 //   prototype-hoisting reason: the builder lifts prototypes for AppRunner's static
@@ -409,8 +514,7 @@ struct DappKeyState {
 #define DOLL_BOARD_ID "crowpanel-p4"
 #define DAPP_RUNTIME_VERSION "1.9.0"
 
-//Runtime-owned PCM synth used by the .dapp WAVE/WAVESTOP opcodes. Phase 7 -- DappSynth.ino
-//is stubbed until this board's audio hardware is identified.
+//Runtime-owned PCM synth used by the .dapp WAVE/WAVESTOP opcodes.
 enum DappWaveType : uint8_t {
   DAPP_WAVE_OFF = 0,
   DAPP_WAVE_SINE,

@@ -196,10 +196,7 @@ void handleSettingsCommand(const String parts[], int partCount) {
         outLine("            asuka.llm_path, asuka.brave_key, asuka.owm_key,");
         outLine("            asuka.owm_location, asuka.owm_lat, asuka.owm_lon");
         outLine("Overrides persist in " + String(SETTINGS_FILE_PATH) + " and survive a firmware reflash.");
-        //the store is generic, so every key above can be set and will persist -- but the
-        //subsystems that read them are not ported yet, and setting one with no reader is
-        //silent otherwise. Say so rather than letting it look like a no-op bug.
-        outLine("Note: ftp/motoko/radio/asuka keys store fine but nothing reads them yet", C_YELLOW);
+        outLine("FTP, Motoko, and ASUKA read their keys now; radio remains pending", C_YELLOW);
         return;
     }
 

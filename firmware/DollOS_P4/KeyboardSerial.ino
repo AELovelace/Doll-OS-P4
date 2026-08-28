@@ -67,9 +67,12 @@ static uint32_t keyboardTxBytes = 0;
 static bool handleKeyboardLinkControl(uint8_t ch) {
     switch (ch) {
         case KEYBOARD_LINK_VOLUME_UP:
+            radioAdjustVolume(1);
+            ledPulseInput();
+            return true;
         case KEYBOARD_LINK_VOLUME_DOWN:
-            //   Phase 7: radioAdjustVolume(+1/-1). Consumed now regardless, so a volume
-            //   key cannot insert a stray byte into whatever is being typed.
+            radioAdjustVolume(-1);
+            ledPulseInput();
             return true;
         case KEYBOARD_LINK_SYSTEM_SLEEP:
             //   Phase 3: enterSystemLightSleep(). Ignoring it leaves the panel awake,
@@ -174,6 +177,16 @@ int keyboardPeekRawByte() {
 void keyboardSerialWrite(uint8_t ch) {
     KeyboardSerial.write(ch);
     keyboardTxBytes++;
+}
+
+// Sends one newline-terminated command to DS-Slave. Gameboy.ino uses GAME 1/0
+// to switch the shared UART from edge-only keystrokes to held-button reports
+// for the duration of the emulator.
+void slaveLinkSendLine(const String& line) {
+    ledPulseInput();
+    KeyboardSerial.write(reinterpret_cast<const uint8_t*>(line.c_str()), line.length());
+    KeyboardSerial.write('\n');
+    keyboardTxBytes += line.length() + 1;
 }
 
 uint32_t keyboardSerialRxCount() { return keyboardRxBytes; }

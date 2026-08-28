@@ -21,8 +21,31 @@ if ($arduinoCliCommand) { # Use the normal command path when one was discovered.
 # of this board (Bus_DSI, Panel_EK79007, Touch_GT911) and is the same API the existing Doll-OS
 # terminal already draws with, so the port and the code being ported speak one graphics library.
 & $arduinoCli lib install 'LovyanGFX@1.2.25' # Pin the version whose P4 MIPI-DSI support this port was written against.
-& $arduinoCli lib install 'ArduinoJson@7.4.2' # Dapper catalog parsing and .dapp JSON support.
+& $arduinoCli lib install 'ArduinoJson@7.4.3' # Dapper catalog parsing and .dapp JSON support.
 & $arduinoCli lib install 'ESP32Ping@1.6' # Provide the `ping` command and the ICMP half of `ip scan`.
 & $arduinoCli lib install 'esp32ARP@0.1.3' # Provide `ip arp` using the same library and API as DS.
+& $arduinoCli lib install 'LibSSH-ESP32@5.8.0' # Provide the outbound `ssh` client used by DS.
+& $arduinoCli lib install 'PubSubClient@2.8' # Provide Motoko's MQTT transport.
+& $arduinoCli lib install 'SimpleFTPServer@3.0.2' # Provide the cooperative SD-card FTP server.
+& $arduinoCli lib install 'ESP32-audioI2S-master@3.4.4' # Decode radio streams and local music into the P4 I2S amplifiers.
+
+#SimpleFTPServer defaults to FFat on ESP32. This board serves the already-mounted SDMMC
+#volume, and the library is compiled separately from the sketch, so select that backend
+#in its config header after installation. Keep the replacement narrow and idempotent.
+$arduinoUserDirectory = (& $arduinoCli config get directories.user).Trim()
+$ftpConfigPath = Join-Path $arduinoUserDirectory 'libraries\SimpleFTPServer\FtpServerKey.h'
+if (-not (Test-Path -LiteralPath $ftpConfigPath)) {
+    throw "SimpleFTPServer configuration was not found at $ftpConfigPath"
+}
+$ftpConfig = Get-Content -LiteralPath $ftpConfigPath -Raw
+$ftpStoragePattern = '(?m)^(\s*#define\s+DEFAULT_STORAGE_TYPE_ESP32\s+)\S+'
+if ($ftpConfig -notmatch $ftpStoragePattern) {
+    throw 'SimpleFTPServer DEFAULT_STORAGE_TYPE_ESP32 setting was not found; refusing an unverified patch.'
+}
+$ftpConfigPatched = [regex]::Replace($ftpConfig, $ftpStoragePattern, '${1}STORAGE_SD_MMC', 1)
+if ($ftpConfigPatched -ne $ftpConfig) {
+    Set-Content -LiteralPath $ftpConfigPath -Value $ftpConfigPatched -NoNewline
+    Write-Host 'Configured SimpleFTPServer to serve SD_MMC.'
+}
 
 Write-Host 'CrowPanel P4 toolchain is ready.' # Tell the handler the pinned dependency setup completed.

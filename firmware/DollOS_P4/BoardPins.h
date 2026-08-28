@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stdint.h>
+
 //   BoardPins.h
 //   CrowPanel Advance ESP32-P4 7.0-inch V1.1 pin map, in the same shape as DS's
 //   BoardPins.h so files ported from there find the names they expect.
@@ -66,9 +68,30 @@ static constexpr int C6_SDIO_D2_PIN    = 15;
 static constexpr int C6_SDIO_D3_PIN    = 14;
 static constexpr int C6_SDIO_RESET_PIN = 32;   // active high, matching the core's default
 
-//   Not yet known on this board -- see docs/PORT-FROM-DS.md "Risks and open questions".
-//   SD_MMC_* gates Storage.ino's SD half (Phase 3); AUDIO_* gates Phase 7 entirely.
-//   Left undefined rather than guessed so a wrong pin cannot silently reach hardware.
+//   Onboard microSD slot. Elecrow's V1.1 Arduino and IDF SD examples agree with
+//   the V1.1 schematic: the slot is a 1-bit SDMMC device on CLK/CMD/D0 below.
+//   Their examples cap the bus at 10 MHz and enable the SDMMC internal pull-ups.
+//   Storage.ino uses the IDF mount surface directly because Arduino's generic P4
+//   variant assumes a different board and assigns its SD power switch to GPIO45,
+//   which is this board's touch SDA pin.
+static constexpr int SD_MMC_CLK_PIN = 43;
+static constexpr int SD_MMC_CMD_PIN = 44;
+static constexpr int SD_MMC_D0_PIN  = 39;
+static constexpr int SD_MMC_FREQUENCY_KHZ = 10000;
+
+//   Audio output. Elecrow's V1.1 README and schematic agree on a codec-free
+//   standard-I2S path from the P4 into two fitted NS4168 digital amplifiers.
+//   The ES8311/ES7210 blocks in the schematic are marked NC, so this revision
+//   needs no MCLK or audio-control I2C traffic. GPIO30 drives amplifier shutdown
+//   through a P-channel MOSFET: LOW is sound on, HIGH is shutdown.
+static constexpr int AUDIO_I2S_WS_PIN   = 21;
+static constexpr int AUDIO_I2S_BCLK_PIN = 22;
+static constexpr int AUDIO_I2S_DOUT_PIN = 23;
+static constexpr int AUDIO_I2S_MCLK_PIN = -1;
+static constexpr int AUDIO_I2S_DIN_PIN  = -1;
+static constexpr int AUDIO_AMP_ENABLE_PIN = 30;
+static constexpr int AUDIO_AMP_ENABLED_LEVEL  = 0;
+static constexpr int AUDIO_AMP_DISABLED_LEVEL = 1;
 
 //   The SDIO bus runs at 40 MHz. A pin shared with anything else here would not be a
 //   logic bug but a driver fight, so every one of the seven is checked against every
@@ -84,6 +107,51 @@ static_assert(DOLL_PIN_IS_FREE(C6_SDIO_CLK_PIN) && DOLL_PIN_IS_FREE(C6_SDIO_CMD_
               DOLL_PIN_IS_FREE(C6_SDIO_D2_PIN) && DOLL_PIN_IS_FREE(C6_SDIO_D3_PIN) &&
               DOLL_PIN_IS_FREE(C6_SDIO_RESET_PIN),
               "A C6 SDIO pin collides with the panel, touch or DS-Slave UART");
+
+#define DOLL_PIN_IS_FREE_FROM_C6(p) \
+    ((p) != C6_SDIO_CLK_PIN && (p) != C6_SDIO_CMD_PIN && \
+     (p) != C6_SDIO_D0_PIN && (p) != C6_SDIO_D1_PIN && \
+     (p) != C6_SDIO_D2_PIN && (p) != C6_SDIO_D3_PIN && \
+     (p) != C6_SDIO_RESET_PIN)
+
+static_assert(SD_MMC_CLK_PIN != SD_MMC_CMD_PIN &&
+              SD_MMC_CLK_PIN != SD_MMC_D0_PIN &&
+              SD_MMC_CMD_PIN != SD_MMC_D0_PIN,
+              "The microSD SDMMC pins must be different");
+static_assert(DOLL_PIN_IS_FREE(SD_MMC_CLK_PIN) &&
+              DOLL_PIN_IS_FREE(SD_MMC_CMD_PIN) &&
+              DOLL_PIN_IS_FREE(SD_MMC_D0_PIN) &&
+              DOLL_PIN_IS_FREE_FROM_C6(SD_MMC_CLK_PIN) &&
+              DOLL_PIN_IS_FREE_FROM_C6(SD_MMC_CMD_PIN) &&
+              DOLL_PIN_IS_FREE_FROM_C6(SD_MMC_D0_PIN),
+              "A microSD pin collides with another V1.1 peripheral");
+
+static_assert(AUDIO_I2S_WS_PIN != AUDIO_I2S_BCLK_PIN &&
+              AUDIO_I2S_WS_PIN != AUDIO_I2S_DOUT_PIN &&
+              AUDIO_I2S_BCLK_PIN != AUDIO_I2S_DOUT_PIN,
+              "The audio I2S pins must be different");
+static_assert(DOLL_PIN_IS_FREE(AUDIO_I2S_WS_PIN) &&
+              DOLL_PIN_IS_FREE(AUDIO_I2S_BCLK_PIN) &&
+              DOLL_PIN_IS_FREE(AUDIO_I2S_DOUT_PIN) &&
+              DOLL_PIN_IS_FREE(AUDIO_AMP_ENABLE_PIN) &&
+              DOLL_PIN_IS_FREE_FROM_C6(AUDIO_I2S_WS_PIN) &&
+              DOLL_PIN_IS_FREE_FROM_C6(AUDIO_I2S_BCLK_PIN) &&
+              DOLL_PIN_IS_FREE_FROM_C6(AUDIO_I2S_DOUT_PIN) &&
+              DOLL_PIN_IS_FREE_FROM_C6(AUDIO_AMP_ENABLE_PIN),
+              "An audio pin collides with another V1.1 peripheral");
+static_assert(AUDIO_I2S_WS_PIN != SD_MMC_CLK_PIN &&
+              AUDIO_I2S_WS_PIN != SD_MMC_CMD_PIN &&
+              AUDIO_I2S_WS_PIN != SD_MMC_D0_PIN &&
+              AUDIO_I2S_BCLK_PIN != SD_MMC_CLK_PIN &&
+              AUDIO_I2S_BCLK_PIN != SD_MMC_CMD_PIN &&
+              AUDIO_I2S_BCLK_PIN != SD_MMC_D0_PIN &&
+              AUDIO_I2S_DOUT_PIN != SD_MMC_CLK_PIN &&
+              AUDIO_I2S_DOUT_PIN != SD_MMC_CMD_PIN &&
+              AUDIO_I2S_DOUT_PIN != SD_MMC_D0_PIN &&
+              AUDIO_AMP_ENABLE_PIN != SD_MMC_CLK_PIN &&
+              AUDIO_AMP_ENABLE_PIN != SD_MMC_CMD_PIN &&
+              AUDIO_AMP_ENABLE_PIN != SD_MMC_D0_PIN,
+              "An audio pin collides with the V1.1 microSD bus");
 
 static_assert(KEYBOARD_SERIAL_RX_PIN != SLAVE_LINK_TX_PIN,
               "The DS-Slave UART pins must be different");

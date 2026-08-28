@@ -15,6 +15,7 @@ bool acquireLdo(int channel, int millivolts, esp_ldo_channel_handle_t *handle) {
     const esp_ldo_channel_config_t config = {   // Describe one ESP32-P4 internal LDO channel.
         .chan_id = channel,                     // Select the board-wired regulator channel.
         .voltage_mv = millivolts,               // Request the voltage required by the attached peripheral.
+        .flags = {},                            // Use fixed-voltage, software-owned defaults.
     };
 
     const esp_err_t result = esp_ldo_acquire_channel(&config, handle); // Enable the rail and retain its handle.

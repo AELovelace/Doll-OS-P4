@@ -31,13 +31,14 @@ The plan, the phase order, and what each phase is gated on live in
       `TelnetServer.ino`, `KeyboardSerial.ino` replacing `SlaveUart.cpp`,
       `CommandProcessor.ino` with `help` / `reboot` / `slave` / `uptime` /
       `clear`. **Verified on hardware.**
-- [x] Phase 3 -- local commands: `Storage.ino` (LittleFS live, SD inert),
+- [x] Phase 3 -- local commands: `Storage.ino` (LittleFS verified; the later
+      V1.1 SDMMC mount now compiles but remains hardware-unverified),
       `Calc.ino` + `tinyexpr`, `Dice.ino`, `SysInfo.ino`, `Alias.ino`,
       `Settings.ino`, `Led.ino` as no-ops. Required adopting DS's
       `partitions.csv` -- the stock 16MB schemes give their data partition
       subtype `fat`, and LittleFS needs one labelled `spiffs`. **Verified on
       hardware.** A current `--warnings all` build succeeds; warnings originate
-      in Arduino-ESP32/LovyanGFX headers rather than this sketch.
+      in Arduino-ESP32 and third-party library sources rather than this sketch.
 - [x] Phase 4 -- the `.dapp` runtime: `AppRunner.ino` (4,049 lines),
       `BundledApps.*`, `PadButtons.ino` and `Dapper.ino`, all verbatim. Needed
       `Pending.ino` -- the symbols later phases own -- so no ported file had to
@@ -45,14 +46,24 @@ The plan, the phase order, and what each phase is gated on live in
       from `appRuntimeYield()` and `appCanvasFlip()` narrowed to one band --
       see PORT-FROM-DS.md, "Never sleep mid-frame on this panel".
 - [x] Phase 5 -- `edit`: `Edit.ino` verbatim at DS's full PSRAM caps (128 KB
-      buffer, 4,000 lines, 64 undo records). Viewport is 72x24 against DS's
-      52x21. **Verified on hardware.**
-- [ ] Phase 6 -- network, in progress. The V1.1 hosted pin map, saved-network
-      manager, inbound Telnet shell, NTP helper, `status`, `ip`, and `ping` are
-      ported and compile. Outbound clients, FTP, Motoko, and Asuka remain. The
-      completed code is not hardware-verified yet.
-- [ ] Phase 7 -- audio, once the codec is known.
-- [ ] Phase 8 -- `gb`.
+      buffer, 4,000 lines, 64 undo records). The verified 12pt viewport was
+      72x24; the new 9pt face is approximately 91x27 and needs a visual check.
+- [ ] Phase 6 -- network code complete; device validation remains. The V1.1
+      hosted pin map, saved-network manager, inbound/outbound Telnet, outbound
+      SSH, Motoko, FTP, native Asuka, NTP helper, `status`, `ip`, and `ping` are
+      ported and compile. The stale `netwatch` row had no implementation in DS or
+      older DOLL-OS and was removed rather than invented.
+- [ ] Phase 7 -- audio code complete; basic sound is hardware-verified and
+      focused validation remains. Elecrow's V1.1
+      documentation and schematic identify GPIO21 LRCLK, GPIO22 BCLK, GPIO23
+      data, and active-low GPIO30 control feeding dual NS4168 digital amplifiers.
+      `radio`, `music`, and `.dapp` synthesis compile on that direct-I2S path,
+      and audible output is confirmed. The schematic's ES8311/ES7210 blocks are
+      marked NC and are not initialized. Stream/file/synth, volume/mute, and
+      independent channel tests remain.
+- [ ] Phase 8 -- `gb` code complete; device validation remains. The current DS
+      gnuboy core, recursive `/sd/gb` picker, DS-Slave game mode, SRAM/states,
+      shared audio, and a 4x 640x576 internal-strip DSI scaler compile on P4.
 
 ## Later milestones
 
@@ -60,8 +71,22 @@ The plan, the phase order, and what each phase is gated on live in
       seven-pin map is now implemented from Elecrow's V1.1 material and the
       host/slave version is reported at boot; a live association and Telnet
       session are still required. See PORT-FROM-DS.md, Phase 6.
-- [ ] Identify the V1.1 SD wiring (SDMMC or SPI, and which pins).
-- [ ] Identify whether V1.1 carries an audio codec, and which.
+- [x] Identify the V1.1 SD wiring: 1-bit SDMMC, GPIO43 CLK, GPIO44 CMD,
+      GPIO39 D0. Elecrow's V1.1 example and schematic agree.
+- [ ] Validate SD on hardware with a FAT card and with the slot empty at boot.
+- [ ] Validate FTP login, listing, upload, download, rename, and deletion against
+      the V1.1 SD card while the local shell remains responsive.
+- [ ] Validate Asuka against a raw llama.cpp `/v1/chat/completions` endpoint,
+      including streamed text and optional web/weather/time tools.
+- [x] Identify V1.1 audio output: dual NS4168 direct-I2S amplifiers; no fitted
+      output codec is required by Elecrow's documented path.
+- [x] Confirm audible direct-I2S output through the onboard amplifier path.
+- [ ] Validate both speakers, volume/mute and `.dapp` `WAVE`/`WAVESTOP` on hardware.
+- [ ] Validate internet radio streaming over the hosted C6.
+- [ ] Validate recursive `/sd/music` cataloging, MP3 playback and player controls.
+- [ ] Validate `gb` with a known-good ROM: picker, controller/keyboard holds,
+      4x and 1x colour/orientation, emulation speed, audio, SRAM, save states,
+      menu resume, and clean return to the shell.
 - [ ] Define and extract the stable common core shared with the FNK0104 build.
 
 No later subsystem should be declared working merely because a dependency

@@ -14,8 +14,12 @@ rather than cutting new ones.
 Milestone 1 and Phases 1-5 are done and hardware-verified: the EK79007 panel,
 DS-Slave keyboard, local shell, storage commands, `.dapp` runtime, Dapper, and
 editor are running on the V1.1 board. Phase 6 is in progress: the C6 pin map,
-saved-network manager, inbound Telnet server, NTP, `status`, `ip`, and `ping`
-compile, but have not yet passed a live network test.
+saved-network manager, inbound/outbound Telnet, SSH, Motoko, FTP, Asuka, NTP,
+`status`, `ip`, and `ping` compile, but have not yet passed live network/storage
+tests. Phase 7's direct-I2S output has now produced sound on hardware; focused
+radio, SD music, synth, volume/mute, and channel tests remain. Phase 8's `gb`
+emulator is ported and compiling, with its first ROM/controller/display/audio
+device run still pending.
 
 ## The hardware delta that drives everything
 
@@ -27,8 +31,8 @@ compile, but have not yet passed a live network test.
 | Touch | unused | GT911, live |
 | Input | telnet (primary) + DS-Slave UART | **DS-Slave UART only** until Wi-Fi exists |
 | Wi-Fi | native S3 radio | ESP32-C6 over 4-bit SDIO; ported, live test pending |
-| SD | SD_MMC 4-bit | open question |
-| Audio | ES8311 codec over I2C | open question |
+| SD | SD_MMC 4-bit | SDMMC 1-bit, GPIO43 CLK / GPIO44 CMD / GPIO39 D0; compile-only |
+| Audio | ES8311 codec over I2C | GPIO21 LRCLK / GPIO22 BCLK / GPIO23 data into dual NS4168 amplifiers; GPIO30 active-low enable |
 | Flash | 16 MB | 16 MB |
 | PSRAM | 8 MB octal | **32 MB** (measured at boot) |
 
@@ -84,8 +88,8 @@ What genuinely changes rather than renames:
   terminal area wants a real font and a recount of rows and columns.
 - **Deepen the scrollback, but not the rows.** `DISPLAY_HISTORY_MAX_LINES` goes
   200 → 500 because there is 32 MB to hold it. `DISPLAY_HISTORY_ROW_MAX_CHARS`
-  stays at DS's 128: the 12pt face measures 72 columns at 1024 px, *fewer* than
-  DS's 6x8 face gives at 480, so the per-row cap never needed to grow.
+  stays at DS's 128: the current 9pt face measures about 91 columns at 1024 px,
+  still below that cap.
 
 The stream and ANSI half of the file — `displayStream*`, `ansiFilterByte`,
 `ansiSgrColor`, `ansiCodeToPixelColor` — is pixel-format-agnostic and ports
@@ -116,17 +120,19 @@ in.
 | Feature | Status | Gate |
 |---|---|---|
 | shell, history, dispatch | port now | — |
-| storage, `ls` `cd` `cat` `cp` `mv` `rm` | port now | LittleFS now, SD once wiring is known |
+| storage, `ls` `cd` `cat` `cp` `mv` `rm` | port now | LittleFS verified; SDMMC mount compile-only |
 | `calc` `dice` `free` `alias` `settings` | port now | — |
 | `.dapp` runtime, bundled apps | port now | — |
 | `edit` | port now, full caps | PSRAM is present |
 | telnet server | ported, compile-only | live C6/Wi-Fi test |
 | `ip`, `ping`, `status`, NTP | ported, compile-only | live C6/Wi-Fi test |
-| `ssh`, outbound `telnet`, `ftp` | not ported | Phase 6 continuation |
-| `motoko`, `asuka`, `netwatch` | not ported | Phase 6 continuation |
+| outbound `telnet`, `ssh` | ported, compile-only | live remote-session test |
+| `motoko` | ported, compile-only | configure broker and test MQTT |
+| `ftp` | ported, compile-only | live SD/Wi-Fi transfer test |
+| `asuka` | ported, compile-only | configure raw llama.cpp host and live-test streaming/tools |
 | Dapper HTTPS install | ported, unverified | live C6/Wi-Fi and TLS test |
-| `music` `radio` `DappSynth` | blocked | audio hardware unidentified |
-| `gb` (Gameboy) | deferred | audio, pad, and a 160x144 to 1024x600 scaler |
+| `music` `radio` `DappSynth` | ported; direct-I2S sound heard | focused stream, SD playback, synth, volume, and channel tests |
+| `gb` (Game Boy) | ported, compile-only | live ROM, controller, display, save, and audio test |
 | touch | new surface | no DS precedent — this board has GT911, DS never did |
 
 ## Phased plan
@@ -200,8 +206,9 @@ Three things made it verbatim rather than a retarget:
   and needs all of it moved at once. Added back under DS's name, minus the
   shadow diff.
 - **The viewport derives itself.** `editCharW`/`editCols`/`editRows` are
-  measured from the font at runtime, so 1024x600 yields 72x24 against DS's 52x21
-  with no arithmetic changed. Only `EDIT_TITLE_H`/`EDIT_HINT_H` were hardcoded
+  measured from the font at runtime. The original 12pt P4 face yielded 72x24;
+  the current 9pt face yields about 91x27 against DS's 52x21, with no arithmetic
+  changed. Only `EDIT_TITLE_H`/`EDIT_HINT_H` were hardcoded
   for a 6x8 face; both scale to 28 to match the shell's status bar.
 
 Two genuine fixes, neither of which DS could have hit:
@@ -262,14 +269,38 @@ seven against every pin the panel, touch and DS-Slave UART already own.
 core latches the map when the bus first comes up and refuses to change it after,
 so ordering is load-bearing.
 
-The first Phase 6 slice is now present: `WiFiManager.ino`, `TelnetServer.ino`,
-the NTP helper, `IPTools.ino`, and `Ping.ino`; setup/loop apply the hosted pins,
-attempt saved networks, start the server, and service both input sources. It
-builds with the pinned toolchain but remains device-unverified.
+The first Phase 6 slices are now present: `WiFiManager.ino`, `TelnetServer.ino`,
+the NTP helper, `IPTools.ino`, `Ping.ino`, `RemoteSession.ino`,
+`TelnetClient.ino`, `Ssh.ino`, `Motoko.ino`, `FtpServer.ino`, `Asuka.ino`, and
+`AsukaTools.ino`; setup/loop apply the hosted pins, attempt saved networks, start
+the shell server, and service both input sources plus opt-in FTP. They build with
+the pinned toolchain but remain device-unverified.
 
-What remains: `Ssh.ino`, `TelnetClient.ino`, `FtpServer.ino`, `Motoko.ino`,
-`Asuka.ino`, and `netwatch`, followed by live Dapper HTTPS validation.
+Restoring the outbound sessions found one gap in the earlier audit: `global.h`
+declared the raw `displayStream*` and ANSI-filter seam, and the plan said it had
+ported untouched, but `Display.ino` did not contain its implementation. The DS
+streaming block is now present with P4 terminal-font selection and terminal-band
+dirty tracking. Telnet and SSH use it to mirror remote ANSI output without
+redrawing the status and command bands.
+
+All Phase 6 surfaces that exist in the DS golden source are now present. The old
+`netwatch` planning row was removed because neither DS nor the older DOLL-OS tree
+contains such a command to port. What remains is device validation: C6 association,
+Telnet/SSH, FTP transfers, Motoko, Asuka streaming/tools, and Dapper HTTPS.
 `Output.ino`'s socket half and every `telnetClient` guard are already active.
+
+The SD gate is now resolved from Elecrow's V1.1 material. Both Arduino and IDF
+examples configure the onboard slot as 1-bit SDMMC: GPIO43 CLK, GPIO44 CMD, and
+GPIO39 D0, at 10 MHz with internal pull-ups. The V1.1 schematic independently
+routes those same three P4 pins through R88/R89/R90 to the slot. `BoardPins.h`
+now records the map and checks it against the C6, panel, touch, and DS-Slave
+pins; `Storage.ino` mounts it without auto-formatting and maps it into the shell
+at `/sd`. It deliberately bypasses Arduino's `SD_MMC.begin()`: the generic
+ESP32-P4 variant assumes the Function-EV-Board and toggles GPIO45 as SD power,
+but GPIO45 is the CrowPanel's GT911 SDA line. This path compiles but still needs
+an inserted FAT card test before it is declared working. FTP now uses that
+mounted facade, stays off until `ftp on`, and requires `ftp.user`/`ftp.pass` in
+LittleFS rather than shipping a known login in source.
 
 ### Known instability on this board
 
@@ -286,13 +317,60 @@ symptom should not occur here -- but the underlying stall would still be a stall
 and `reportResetReason()` at boot is what would show the difference. Do not read
 "it stopped rebooting" as "it is fixed".
 
-### Phase 7 — audio, once the codec is known
+### Phase 7 — audio
 
-`Music.ino`, `Radio.ino`, `DappSynth.ino`.
+The V1.1 audio output is now identified. Elecrow's README assigns GPIO21 LRCLK,
+GPIO22 BCLK, GPIO23 data, and GPIO30 amplifier control. The Eagle schematic shows
+those I2S signals feeding two fitted NS4168 digital amplifiers through 22-ohm
+series resistors. GPIO30 controls their power/shutdown rail active-low. The
+schematic also contains ES8311 and ES7210 blocks, but both are marked `_NC` and
+are not part of Elecrow's documented output path; this port therefore does not
+probe an audio I2C bus or generate MCLK.
+
+`Music.ino`, `Radio.ino`, and `DappSynth.ino` are ported. `src/AudioHardware.*`
+owns GPIO30, `src/AudioOut.*` owns the raw PCM handoff, and Radio owns the shared
+ESP32-audioI2S decoder/task. The `music` and `radio` commands are live, while
+`.dapp` `WAVE`/`WAVESTOP` now report the real I2S startup result through
+`$audiook`.
+
+**Exit status:** code complete and compiling. Still requires a physical test of
+both speaker channels, volume/mute, radio streaming, `/sd/music` MP3 playback,
+player controls, and the three-channel `.dapp` synth.
 
 ### Phase 8 — `gb`
 
-Only worth it after Phase 7. Needs a scaler DS never needed.
+Ported from DS after the direct-I2S hardware gate passed. The command owns the
+screen, audio output, and DS-Slave input until the ROM exits:
+
+- bare `gb`, `gb fit`, and `gb 1x` open a recursive, case-insensitive picker
+  rooted at `/sd/gb`; it retains relative subfolder paths and caps the sorted
+  list at 128 entries;
+- an explicit `gb /sd/path/game.gb [fit|1x]` bypasses the picker;
+- fit mode is a crisp integer 4x image, 640x576, horizontally centered and
+  top-aligned. It is produced in a 16-row internal-RAM strip and written directly
+  to the live DSI framebuffer, avoiding a second full scaled frame in PSRAM;
+- gnuboy's 160x144 source framebuffer prefers internal RAM so its scanline writes
+  do not contend with the panel's continuously scanned PSRAM framebuffer;
+- the P4 host replaces gnuboy's unaligned `uint16_t*` memory accesses with
+  explicit little-endian byte loads/stores;
+- DS-Slave `GAME 1/0` provides held D-pad/A/B/Start/Select state plus menu/quit
+  events. The settings menu retains live fit/1x, volume, save/load state, resume,
+  and quit controls;
+- battery SRAM is saved beside each ROM as `.sav`, and manual machine snapshots
+  use `.gbs`; and
+- the APU uses the Phase 7 `AudioOut` handoff and duplicates mono into both
+  fitted NS4168 slots. Audio failure remains non-fatal.
+
+The source is the current DS gnuboy tree, including its negative-WX window
+clipping fix. The P4 unaligned-access change is the only emulator-core behavior
+change made for this board. The full firmware builds at 2,880,518 bytes of flash
+with 62,748 bytes of global RAM.
+
+**Exit status:** code complete and compiling. Hardware verification still needs
+a known-good `.gb` or `.gbc` under `/sd/gb`, the DS-Slave controller/keyboard,
+correct colour and orientation in both display modes, sustained emulation speed,
+audible game audio, clean menu resume/quit, and successful `.sav`/`.gbs`
+write-and-reload.
 
 ## Never sleep mid-frame on this panel
 
@@ -344,21 +422,21 @@ worked.
 
 ## Risks and open questions
 
-- **SD wiring is unknown.** V1.1 has a slot; which pins it uses, and whether it
-  is SDMMC 4-bit like DS or SPI, decides whether `Storage.ino`'s `routePath()`
-  changes at all. Phase 3 shipped with the `/sd` branch of the namespace intact
-  but inert: `sdCardMounted` is always false, `initStorage()` never calls
-  `SD_MMC.begin()`, and `routePath()` returns a null `fs` for `/sd` paths that
-  every caller already guards. Filling in `BoardPins.h` and two functions turns
-  it on.
+- **SD behavior is not hardware-verified yet.** The V1.1 wiring is identified
+  and implemented as 1-bit SDMMC on GPIO43/44/39, with Elecrow's 10 MHz limit,
+  internal pull-ups, and no automatic formatting. A FAT-formatted card still
+  needs a device test covering boot mount, `ls /sd`, read/write/copy, removal,
+  and reboot with no card inserted.
 - **No rear RGB LED is known on V1.1.** `Led.ino` is the full DS indicator API
   implemented as no-ops rather than 323 lines of RMT waveform encoding for a pin
   that may not exist. If the board has one, set `REAR_RGB_LED_PIN` and copy
   `../DS/Led.ino` over it -- its own guards make it work unchanged.
 - **No battery/ADC divider is known on V1.1**, so `battery` is not in the
   command table and the status bar shows MEM/PSR where DS also shows BAT.
-- **Audio hardware is unknown.** Whether V1.1 carries a codec at all, and which
-  one, gates Phase 7 entirely.
+- **Direct-I2S output is audible on hardware.** That verifies the basic clock,
+  data, and active-low GPIO30 amplifier path. It does not yet prove both channel
+  slots independently, the full volume/mute range, radio streaming, SD music,
+  `.dapp` synthesis, or Game Boy audio.
 - **PSRAM size: answered.** 32 MB, four times DS's 8 MB. Every cap DS reduced
   for memory reasons can be taken at full size or larger, and the 1.2 MB back
   buffer is not worth discussing.

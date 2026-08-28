@@ -15,57 +15,6 @@
 //   asking $wifi gets 0, not a fabricated address; WAVE reports failure rather than
 //   silently playing nothing and letting a script think it worked.
 
-//   ---- Phase 7: PadButtons.ino transport hooks ----
-
-//   PadButtons.ino routes a button-bar press to whatever owns the screen and the audio.
-//   Both consumers are audio subsystems that do not exist yet; returning false means
-//   "not handled", so the press falls through to PadButtons' own default.
-bool radioPadTransport(PadButton button) {
-    return false;
-}
-
-bool musicPadTransportBackground(PadButton button) {
-    return false;
-}
-
-//   ---- Phase 6: FtpServer.ino ----
-
-//   Called once per loop() and from appRuntimeYield(). No server, nothing to service.
-void ftpService() {
-}
-
-//   ---- Phase 7: Radio.ino ----
-
-void radioService() {
-}
-
-void radioAdjustVolume(int delta) {
-}
-
-bool musicHandleShellTerminate(uint8_t ch) {
-    return false;
-}
-
-int radioGetVolume() {
-    return 0;
-}
-
-//   ---- Phase 7: DappSynth.ino ----
-
-//   The .dapp WAVE/WAVESTOP opcodes. Returning false is what makes $audiook report 0,
-//   which is the documented way a script checks whether sound is available before
-//   relying on it.
-bool dappSynthSetChannel(int channelNumber, String waveform, long frequency, long level) {
-    return false;
-}
-
-void dappSynthEnd() {
-}
-
-bool dappSynthLastOk() {
-    return false;
-}
-
 //   ---- No battery/ADC divider known on V1.1 ----
 
 //   Used by the status bar in DS and by the .dapp $battery builtin. -1 rather than 0

@@ -119,10 +119,9 @@ static int editCols = 0;
 static int editCharW = 6;
 static int editLineH = 10;
 
-//   Title and hint band heights. DS uses 12 px each against its 6x8 face; this port
-//   runs a 12pt monospace face about three times that, so both scale with it and match
-//   the shell's own 28 px status bar. The text area between them is derived from these
-//   at runtime (editRows, below), so these two numbers are the whole layout.
+//   Title and hint band heights. These retain the shell's 28 px status-band rhythm;
+//   the text grid between them derives itself from the current 9pt terminal face at
+//   runtime (editRows, below), so a font adjustment needs no viewport constants.
 static const int EDIT_TITLE_H = 28;
 static const int EDIT_HINT_H  = 28;
 

@@ -70,10 +70,11 @@ static void cancelLine(String& text) {
 
 //pending CSI final byte, decoded against whichever buffer is currently being edited
 static void handleCsiSequence(String& text, const String& params, char finalByte) {
-    //Shift+Up/Down (ESC[1;2A / ESC[1;2B) scroll the terminal history -- checked first so
-    //it takes priority over the plain-arrow case below.
-    //   Phase 7: DS also binds Ctrl+Up/Down ("1;5") to radioAdjustVolume().
-    if (params == "1;2" && (finalByte == 'A' || finalByte == 'B')) {
+    //Ctrl+Up/Down nudges the shared audio volume; Shift+Up/Down scrolls terminal
+    //history. Both take priority over the plain-arrow cases below.
+    if (params == "1;5" && (finalByte == 'A' || finalByte == 'B')) {
+        radioAdjustVolume(finalByte == 'A' ? 1 : -1);
+    } else if (params == "1;2" && (finalByte == 'A' || finalByte == 'B')) {
         displayScrollBy(finalByte == 'A' ? 1 : -1);
     } else if (finalByte == 'A') {
         historyRecall(text, -1);
