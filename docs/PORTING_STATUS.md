@@ -48,7 +48,8 @@ The plan, the phase order, and what each phase is gated on live in
 - [x] Phase 5 -- `edit`: `Edit.ino` verbatim at DS's full PSRAM caps (128 KB
       buffer, 4,000 lines, 64 undo records). The verified 12pt viewport was
       72x24; the new 9pt face is approximately 91x27 and needs a visual check.
-- [ ] Phase 6 -- network code complete; device validation remains. The V1.1
+- [ ] Phase 6 -- network code complete; device validation remains outside the
+      now hardware-verified FTP path. The V1.1
       hosted pin map, saved-network manager, inbound/outbound Telnet, outbound
       SSH, Motoko, FTP, native Asuka, NTP helper, `status`, `ip`, and `ping` are
       ported and compile. The stale `netwatch` row had no implementation in DS or
@@ -61,7 +62,7 @@ The plan, the phase order, and what each phase is gated on live in
       and audible output is confirmed. The schematic's ES8311/ES7210 blocks are
       marked NC and are not initialized. Stream/file/synth, volume/mute, and
       independent channel tests remain.
-- [ ] Phase 8 -- `gb` code complete; device validation remains. The current DS
+- [x] Phase 8 -- `gb` code complete and hardware-verified. The current DS
       gnuboy core, recursive `/sd/gb` picker, DS-Slave game mode, SRAM/states,
       shared audio, and a 4x 640x576 internal-strip DSI scaler compile on P4.
 
@@ -69,17 +70,21 @@ The plan, the phase order, and what each phase is gated on live in
 
 - [ ] Validate ESP32-C6 Wi-Fi through ESP-Hosted over V1.1 four-bit SDIO. The
       seven-pin map is now implemented from Elecrow's V1.1 material and the
-      host/slave version is reported at boot; a live association and Telnet
-      session are still required. See PORT-FROM-DS.md, Phase 6.
+      host/slave version is reported at boot. FTP verifies live association and
+      traffic; a Telnet session is still required. See PORT-FROM-DS.md, Phase 6.
 - [x] Identify the V1.1 SD wiring: 1-bit SDMMC, GPIO43 CLK, GPIO44 CMD,
       GPIO39 D0. Elecrow's V1.1 example and schematic agree.
 - [ ] Validate SD on hardware with a FAT card and with the slot empty at boot.
-- [ ] Validate FTP login, listing, upload, download, rename, and deletion against
+      The inserted-card mount and transfer path is verified through FTP; empty-slot
+      boot behavior remains to be checked.
+- [x] Validate FTP login, listing, upload, download, rename, and deletion against
       the V1.1 SD card while the local shell remains responsive.
-      The first live attempts exposed two faults now fixed in source: the library used
-      its FFat default, then forced PSRAM placement corrupted NetworkClient ownership
-      during `STOR`. The SD_MMC guard and internal-RAM server allocation build
-      successfully, but the corrected firmware still needs a live transfer retest.
+      Live attempts exposed three faults now fixed in source: the library used its
+      FFat default, forced PSRAM placement corrupted NetworkClient ownership, and
+      `doStore()` narrowed the queued byte count to `int16_t`, allowing a large upload
+      queue to become a huge read after signed wrap. The SD_MMC guard, required
+      internal-RAM server allocation, and full-width STOR count now pass live
+      transfers on hardware.
 - [ ] Validate Asuka against a raw llama.cpp `/v1/chat/completions` endpoint,
       including streamed text and optional web/weather/time tools.
 - [x] Identify V1.1 audio output: dual NS4168 direct-I2S amplifiers; no fitted
@@ -88,9 +93,9 @@ The plan, the phase order, and what each phase is gated on live in
 - [ ] Validate both speakers, volume/mute and `.dapp` `WAVE`/`WAVESTOP` on hardware.
 - [ ] Validate internet radio streaming over the hosted C6.
 - [ ] Validate recursive `/sd/music` cataloging, MP3 playback and player controls.
-- [ ] Validate `gb` with a known-good ROM: picker, controller/keyboard holds,
+- [x] Validate `gb` with a known-good ROM: picker, controller/keyboard holds,
       4x and 1x colour/orientation, emulation speed, audio, SRAM, save states,
-      menu resume, and clean return to the shell.
+      menu resume, and clean return to the shell. Verified on hardware.
 - [ ] Define and extract the stable common core shared with the FNK0104 build.
 
 No later subsystem should be declared working merely because a dependency
