@@ -24,7 +24,9 @@ Open PowerShell in the repository root:
 The scripts require `arduino-cli` on `PATH`. The setup script installs the
 pinned ESP32 core and display libraries. The build script compiles
 `firmware/DollOS_P4` for `esp32:esp32:esp32p4` and puts artifacts under
-`.build`.
+`.build`. The setup script also switches SimpleFTPServer from its upstream FFat
+default to the SD_MMC backend used by the onboard card; rerun it after reinstalling
+or upgrading that library.
 
 ## Wire DS-Slave to UART1
 

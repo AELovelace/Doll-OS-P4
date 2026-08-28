@@ -31,21 +31,33 @@ if ($arduinoCliCommand) { # Use the normal command path when one was discovered.
 
 #SimpleFTPServer defaults to FFat on ESP32. This board serves the already-mounted SDMMC
 #volume, and the library is compiled separately from the sketch, so select that backend
-#in its config header after installation. Keep the replacement narrow and idempotent.
-$arduinoUserDirectory = (& $arduinoCli config get directories.user).Trim()
-$ftpConfigPath = Join-Path $arduinoUserDirectory 'libraries\SimpleFTPServer\FtpServerKey.h'
-if (-not (Test-Path -LiteralPath $ftpConfigPath)) {
-    throw "SimpleFTPServer configuration was not found at $ftpConfigPath"
+#in every sketchbook copy Arduino might compile. Redirected Documents folders can make
+#the IDE's active sketchbook differ from arduino-cli's configured user directory.
+$repoRoot = Split-Path -Parent $PSScriptRoot # Find the repository without depending on the caller's working directory.
+$repoSketchbook = Split-Path -Parent $repoRoot # Include the sketchbook that physically contains this repository.
+$configuredSketchbook = (& $arduinoCli config get directories.user).Trim() # Include arduino-cli's configured/default sketchbook.
+$documentsSketchbook = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Arduino' # Include Arduino IDE's normal sketchbook location.
+$sketchbookCandidates = @($repoSketchbook, $configuredSketchbook, $documentsSketchbook) |
+    Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+    Select-Object -Unique # Avoid patching the same resolved sketchbook more than once.
+$ftpConfigPaths = @($sketchbookCandidates | ForEach-Object {
+    $candidate = Join-Path $_ 'libraries\SimpleFTPServer\FtpServerKey.h' # Resolve the installed library configuration in this sketchbook.
+    if (Test-Path -LiteralPath $candidate) { $candidate } # Keep only library copies that actually exist.
+})
+if ($ftpConfigPaths.Count -eq 0) {
+    throw "SimpleFTPServer configuration was not found in: $($sketchbookCandidates -join ', ')"
 }
-$ftpConfig = Get-Content -LiteralPath $ftpConfigPath -Raw
 $ftpStoragePattern = '(?m)^(\s*#define\s+DEFAULT_STORAGE_TYPE_ESP32\s+)\S+'
-if ($ftpConfig -notmatch $ftpStoragePattern) {
-    throw 'SimpleFTPServer DEFAULT_STORAGE_TYPE_ESP32 setting was not found; refusing an unverified patch.'
-}
-$ftpConfigPatched = [regex]::Replace($ftpConfig, $ftpStoragePattern, '${1}STORAGE_SD_MMC', 1)
-if ($ftpConfigPatched -ne $ftpConfig) {
-    Set-Content -LiteralPath $ftpConfigPath -Value $ftpConfigPatched -NoNewline
-    Write-Host 'Configured SimpleFTPServer to serve SD_MMC.'
+foreach ($ftpConfigPath in $ftpConfigPaths) {
+    $ftpConfig = Get-Content -LiteralPath $ftpConfigPath -Raw # Read this installed copy before applying the narrow setting change.
+    if ($ftpConfig -notmatch $ftpStoragePattern) {
+        throw "SimpleFTPServer DEFAULT_STORAGE_TYPE_ESP32 setting was not found in $ftpConfigPath; refusing an unverified patch."
+    }
+    $ftpConfigPatched = [regex]::Replace($ftpConfig, $ftpStoragePattern, '${1}STORAGE_SD_MMC', 1) # Select the mounted SD_MMC facade.
+    if ($ftpConfigPatched -ne $ftpConfig) {
+        Set-Content -LiteralPath $ftpConfigPath -Value $ftpConfigPatched -NoNewline # Persist the backend selected by FtpServer.cpp.
+    }
+    Write-Host "Configured SimpleFTPServer for SD_MMC: $ftpConfigPath" # Identify every patched library copy for the handler.
 }
 
 Write-Host 'CrowPanel P4 toolchain is ready.' # Tell the handler the pinned dependency setup completed.

@@ -76,6 +76,9 @@ The plan, the phase order, and what each phase is gated on live in
 - [ ] Validate SD on hardware with a FAT card and with the slot empty at boot.
 - [ ] Validate FTP login, listing, upload, download, rename, and deletion against
       the V1.1 SD card while the local shell remains responsive.
+      A live attempt returned `550 / not found` because SimpleFTPServer still used
+      its FFat default; the SD_MMC setup fix and compile guard now build successfully,
+      but the corrected firmware still needs a live transfer retest.
 - [ ] Validate Asuka against a raw llama.cpp `/v1/chat/completions` endpoint,
       including streamed text and optional web/weather/time tools.
 - [x] Identify V1.1 audio output: dual NS4168 direct-I2S amplifiers; no fitted

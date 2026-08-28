@@ -16,6 +16,10 @@
 #include <esp_heap_caps.h>
 #include <new>
 
+#if DEFAULT_STORAGE_TYPE_ESP32 != STORAGE_SD_MMC
+#error "SimpleFTPServer must use STORAGE_SD_MMC; run ps/setup-toolchain.ps1 before building."
+#endif
+
 static FtpServer* ftpSrv = nullptr;
 static bool ftpSrvUsesPlacementStorage = false;
 static bool ftpActive = false;
