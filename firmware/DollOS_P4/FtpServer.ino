@@ -13,7 +13,6 @@
 //   `settings set ftp.pass ...` before enabling the server.
 #include <Arduino.h>
 #include <SimpleFTPServer.h>
-#include <esp_heap_caps.h>
 #include <new>
 
 #if DEFAULT_STORAGE_TYPE_ESP32 != STORAGE_SD_MMC
@@ -21,7 +20,6 @@
 #endif
 
 static FtpServer* ftpSrv = nullptr;
-static bool ftpSrvUsesPlacementStorage = false;
 static bool ftpActive = false;
 
 // FtpServer retains these pointers rather than copying them, so their String storage
@@ -38,18 +36,14 @@ static bool ftpEnsureServer() {
         return true;
     }
 
-    void* storage = heap_caps_malloc(sizeof(FtpServer), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (storage != nullptr) {
-        ftpSrv = new (storage) FtpServer();
-        ftpSrvUsesPlacementStorage = true;
-        Serial.printf("[psram] ftpServer: %u bytes -> PSRAM\n", (unsigned)sizeof(FtpServer));
-        return true;
-    }
-
+    //FtpServer embeds NetworkClient objects whose shared receive-buffer ownership is
+    //mutated while a data socket closes. Keep that state in internal RAM: forcing the
+    //whole C++ object into PSRAM corrupted its receive-buffer pointer during STOR and
+    //made NetworkClient::stop() pass a non-heap address to free(). At 3.2KB this normal
+    //allocation remains below DOLL-OS's 4KB PSRAM-routing threshold.
     ftpSrv = new (std::nothrow) FtpServer();
-    ftpSrvUsesPlacementStorage = false;
     if (ftpSrv != nullptr) {
-        Serial.printf("[psram] ftpServer: %u bytes -> general heap (PSRAM unavailable)\n",
+        Serial.printf("[heap] ftpServer: %u bytes -> internal RAM\n",
                       (unsigned)sizeof(FtpServer));
     }
     return ftpSrv != nullptr;
@@ -59,14 +53,8 @@ static void ftpReleaseServer() {
     if (ftpSrv == nullptr) {
         return;
     }
-    if (ftpSrvUsesPlacementStorage) {
-        ftpSrv->~FtpServer();
-        heap_caps_free(ftpSrv);
-    } else {
-        delete ftpSrv;
-    }
+    delete ftpSrv;
     ftpSrv = nullptr;
-    ftpSrvUsesPlacementStorage = false;
 }
 
 void ftpService() {

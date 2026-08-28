@@ -20,8 +20,9 @@ must be described in `docs/PORTING_STATUS.md`.
 1. Confirm `ls /sd` lists the inserted FAT-formatted card.
 2. Configure `ftp.user` and `ftp.pass`, connect Wi-Fi, then run `ftp on`.
 3. Connect an FTP client to the displayed address and confirm `/` lists the SD root.
-4. Upload, download, rename, and delete a small file, then create and remove a directory.
-5. Confirm the same changes appear under `ls /sd` in the DOLL-OS shell.
+4. Upload a file of at least 64KB and confirm the tablet does not reboot during `STOR`.
+5. Download, rename, and delete that file, then create and remove a directory.
+6. Confirm the same changes appear under `ls /sd` in the DOLL-OS shell.
 
 `550 / not found` at login means SimpleFTPServer was compiled for its default FFat
 backend instead of the mounted SD_MMC card. Run `ps/setup-toolchain.ps1`, rebuild,
