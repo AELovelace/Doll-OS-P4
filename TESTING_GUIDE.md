@@ -53,4 +53,8 @@ against the P4 AppRunner opcode and resource-limit contract.
 backend instead of the mounted SD_MMC card. Run `ps/setup-toolchain.ps1`, rebuild,
 and flash the corrected firmware before repeating this test.
 
+The FTP allocation line must end in `internal RAM (required)`. `ps/build.ps1`
+also reapplies the checked SimpleFTPServer patch that keeps `STOR` byte counts
+full-width; rebuild after any library reinstall before testing a 64KB upload.
+
 Do not connect the CrowPanel UART1 3V3 pin to DS-Slave 5V/VIN during testing.

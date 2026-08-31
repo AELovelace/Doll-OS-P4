@@ -13,6 +13,7 @@
 //   `settings set ftp.pass ...` before enabling the server.
 #include <Arduino.h>
 #include <SimpleFTPServer.h>
+#include <esp_heap_caps.h>
 #include <new>
 
 #if DEFAULT_STORAGE_TYPE_ESP32 != STORAGE_SD_MMC
@@ -21,6 +22,8 @@
 
 static FtpServer* ftpSrv = nullptr;
 static bool ftpActive = false;
+static const uint32_t FTP_SERVICE_INTERVAL_MS = 4;
+static uint32_t ftpLastServiceAt = 0;
 
 // FtpServer retains these pointers rather than copying them, so their String storage
 // must outlive the running server.
@@ -39,13 +42,17 @@ static bool ftpEnsureServer() {
     //FtpServer embeds NetworkClient objects whose shared receive-buffer ownership is
     //mutated while a data socket closes. Keep that state in internal RAM: forcing the
     //whole C++ object into PSRAM corrupted its receive-buffer pointer during STOR and
-    //made NetworkClient::stop() pass a non-heap address to free(). At 3.2KB this normal
-    //allocation remains below DOLL-OS's 4KB PSRAM-routing threshold.
-    ftpSrv = new (std::nothrow) FtpServer();
-    if (ftpSrv != nullptr) {
-        Serial.printf("[heap] ftpServer: %u bytes -> internal RAM\n",
-                      (unsigned)sizeof(FtpServer));
+    //made NetworkClient::stop() pass a non-heap address to free(). The general heap's
+    //4KB threshold only *prefers* internal RAM and may fall back to PSRAM, so require
+    //the capability here and fail cleanly if no internal block is available.
+    void* storage = heap_caps_malloc(
+        sizeof(FtpServer), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (storage == nullptr) {
+        return false;
     }
+    ftpSrv = new (storage) FtpServer();
+    Serial.printf("[heap] ftpServer: %u bytes -> internal RAM (required)\n",
+                  (unsigned)sizeof(FtpServer));
     return ftpSrv != nullptr;
 }
 
@@ -53,13 +60,18 @@ static void ftpReleaseServer() {
     if (ftpSrv == nullptr) {
         return;
     }
-    delete ftpSrv;
+    ftpSrv->~FtpServer();
+    heap_caps_free(ftpSrv);
     ftpSrv = nullptr;
 }
 
 void ftpService() {
     if (ftpActive && ftpSrv != nullptr) {
-        ftpSrv->handleFTP();
+        const uint32_t now = millis();
+        if ((uint32_t)(now - ftpLastServiceAt) >= FTP_SERVICE_INTERVAL_MS) {
+            ftpLastServiceAt = now;
+            ftpSrv->handleFTP();
+        }
     }
     ledSetFtpActive(ftpActive);
 }
@@ -92,6 +104,7 @@ static void ftpStart() {
     }
 
     ftpSrv->begin(ftpUser.c_str(), ftpPass.c_str());
+    ftpLastServiceAt = millis() - FTP_SERVICE_INTERVAL_MS;
     ftpActive = true;
     ledSetFtpActive(true);
 

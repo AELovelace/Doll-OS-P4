@@ -15,11 +15,11 @@ Milestone 1 and Phases 1-5 are done and hardware-verified: the EK79007 panel,
 DS-Slave keyboard, local shell, storage commands, `.dapp` runtime, Dapper, and
 editor are running on the V1.1 board. Phase 6 is in progress: the C6 pin map,
 saved-network manager, inbound/outbound Telnet, SSH, Motoko, FTP, Asuka, NTP,
-`status`, `ip`, and `ping` compile, but have not yet passed live network/storage
-tests. Phase 7's direct-I2S output has now produced sound on hardware; focused
+`status`, `ip`, and `ping` compile, and FTP now passes live SD/Wi-Fi transfers;
+the other network surfaces still need focused live tests. Phase 7's direct-I2S
+output has now produced sound on hardware; focused
 radio, SD music, synth, volume/mute, and channel tests remain. Phase 8's `gb`
-emulator is ported and compiling, with its first ROM/controller/display/audio
-device run still pending.
+emulator is ported, compiling, and hardware-verified across its live gameplay path.
 
 ## The hardware delta that drives everything
 
@@ -124,15 +124,15 @@ in.
 | `calc` `dice` `free` `alias` `settings` | port now | — |
 | `.dapp` runtime, bundled apps | port now | — |
 | `edit` | port now, full caps | PSRAM is present |
-| telnet server | ported, compile-only | live C6/Wi-Fi test |
-| `ip`, `ping`, `status`, NTP | ported, compile-only | live C6/Wi-Fi test |
+| telnet server | ported, compile-only | live Telnet test |
+| `ip`, `ping`, `status`, NTP | ported, compile-only | live command/NTP test |
 | outbound `telnet`, `ssh` | ported, compile-only | live remote-session test |
 | `motoko` | ported, compile-only | configure broker and test MQTT |
-| `ftp` | ported, compile-only | live SD/Wi-Fi transfer test |
+| `ftp` | ported, hardware-verified | complete |
 | `asuka` | ported, compile-only | configure raw llama.cpp host and live-test streaming/tools |
-| Dapper HTTPS install | ported, unverified | live C6/Wi-Fi and TLS test |
+| Dapper HTTPS install | ported, unverified | live HTTPS and TLS test |
 | `music` `radio` `DappSynth` | ported; direct-I2S sound heard | focused stream, SD playback, synth, volume, and channel tests |
-| `gb` (Game Boy) | ported, compile-only | live ROM, controller, display, save, and audio test |
+| `gb` (Game Boy) | ported, hardware-verified | complete |
 | touch | new surface | no DS precedent — this board has GT911, DS never did |
 
 ## Phased plan
@@ -274,7 +274,8 @@ the NTP helper, `IPTools.ino`, `Ping.ino`, `RemoteSession.ino`,
 `TelnetClient.ino`, `Ssh.ino`, `Motoko.ino`, `FtpServer.ino`, `Asuka.ino`, and
 `AsukaTools.ino`; setup/loop apply the hosted pins, attempt saved networks, start
 the shell server, and service both input sources plus opt-in FTP. They build with
-the pinned toolchain but remain device-unverified.
+the pinned toolchain; FTP is hardware-verified while the other network surfaces
+remain device-unverified.
 
 Restoring the outbound sessions found one gap in the earlier audit: `global.h`
 declared the raw `displayStream*` and ANSI-filter seam, and the plan said it had
@@ -285,8 +286,9 @@ redrawing the status and command bands.
 
 All Phase 6 surfaces that exist in the DS golden source are now present. The old
 `netwatch` planning row was removed because neither DS nor the older DOLL-OS tree
-contains such a command to port. What remains is device validation: C6 association,
-Telnet/SSH, FTP transfers, Motoko, Asuka streaming/tools, and Dapper HTTPS.
+contains such a command to port. What remains is device validation: Telnet/SSH,
+Motoko, Asuka streaming/tools, and Dapper HTTPS. FTP transfers are
+hardware-verified.
 `Output.ino`'s socket half and every `telnetClient` guard are already active.
 
 The SD gate is now resolved from Elecrow's V1.1 material. Both Arduino and IDF
@@ -297,10 +299,11 @@ now records the map and checks it against the C6, panel, touch, and DS-Slave
 pins; `Storage.ino` mounts it without auto-formatting and maps it into the shell
 at `/sd`. It deliberately bypasses Arduino's `SD_MMC.begin()`: the generic
 ESP32-P4 variant assumes the Function-EV-Board and toggles GPIO45 as SD power,
-but GPIO45 is the CrowPanel's GT911 SDA line. This path compiles but still needs
-an inserted FAT card test before it is declared working. FTP now uses that
-mounted facade, stays off until `ftp on`, and requires `ftp.user`/`ftp.pass` in
-LittleFS rather than shipping a known login in source.
+but GPIO45 is the CrowPanel's GT911 SDA line. The inserted FAT-card mount and
+read/write transfer path are hardware-verified through FTP; empty-slot boot and
+card-removal behavior still need focused checks. FTP uses that mounted facade,
+stays off until `ftp on`, and requires `ftp.user`/`ftp.pass` in LittleFS rather
+than shipping a known login in source.
 
 ### Known instability on this board
 
@@ -363,14 +366,13 @@ screen, audio output, and DS-Slave input until the ROM exits:
 
 The source is the current DS gnuboy tree, including its negative-WX window
 clipping fix. The P4 unaligned-access change is the only emulator-core behavior
-change made for this board. The full firmware builds at 2,880,518 bytes of flash
+change made for this board. The full firmware builds at 2,880,274 bytes of flash
 with 62,748 bytes of global RAM.
 
-**Exit status:** code complete and compiling. Hardware verification still needs
-a known-good `.gb` or `.gbc` under `/sd/gb`, the DS-Slave controller/keyboard,
-correct colour and orientation in both display modes, sustained emulation speed,
-audible game audio, clean menu resume/quit, and successful `.sav`/`.gbs`
-write-and-reload.
+**Exit status:** code complete, compiling, and hardware-verified with a known-good
+ROM. The picker, DS-Slave controller/keyboard, both display modes, sustained
+emulation, audio, SRAM/save states, menu resume/quit, and return to the shell pass
+the live device run.
 
 ## Never sleep mid-frame on this panel
 
@@ -422,11 +424,10 @@ worked.
 
 ## Risks and open questions
 
-- **SD behavior is not hardware-verified yet.** The V1.1 wiring is identified
-  and implemented as 1-bit SDMMC on GPIO43/44/39, with Elecrow's 10 MHz limit,
-  internal pull-ups, and no automatic formatting. A FAT-formatted card still
-  needs a device test covering boot mount, `ls /sd`, read/write/copy, removal,
-  and reboot with no card inserted.
+- **Inserted-card SD and FTP behavior are hardware-verified.** The V1.1 wiring is
+  implemented as 1-bit SDMMC on GPIO43/44/39, with Elecrow's 10 MHz limit,
+  internal pull-ups, and no automatic formatting. Card removal and reboot with
+  no card inserted still need focused device tests.
 - **No rear RGB LED is known on V1.1.** `Led.ino` is the full DS indicator API
   implemented as no-ops rather than 323 lines of RMT waveform encoding for a pin
   that may not exist. If the board has one, set `REAR_RGB_LED_PIN` and copy
@@ -437,7 +438,7 @@ worked.
 - **Direct-I2S output is audible on hardware.** That verifies the basic clock,
   data, and active-low GPIO30 amplifier path. It does not yet prove both channel
   slots independently, the full volume/mute range, radio streaming, SD music,
-  `.dapp` synthesis, or Game Boy audio.
+  or `.dapp` synthesis. Game Boy audio is verified through the Phase 8 run.
 - **PSRAM size: answered.** 32 MB, four times DS's 8 MB. Every cap DS reduced
   for memory reasons can be taken at full size or larger, and the 1.2 MB back
   buffer is not worth discussing.

@@ -30,6 +30,8 @@ if ($arduinoCliCommand) { # Use the normal command path when one was discovered.
 
 
 & $arduinoCli compile --warnings all --fqbn $fqbn --build-property $screenRotationFlag --output-dir $buildPath $sketchPath # Build the chosen panel orientation and surface porting warnings.
+& (Join-Path $PSScriptRoot 'patch-simple-ftp.ps1') # Keep the external FTP library reproducibly patched before every build.
+& $arduinoCli compile --warnings all --fqbn $fqbn --output-dir $buildPath $sketchPath # Build a fresh P4 image and surface porting warnings.
 if ($LASTEXITCODE -ne 0) { # Translate native-tool failure into a terminating PowerShell error.
     throw "CrowPanel build failed with exit code $LASTEXITCODE." # Prevent an upload after a failed compilation.
 }
