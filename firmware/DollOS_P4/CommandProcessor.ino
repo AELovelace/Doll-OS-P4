@@ -137,6 +137,13 @@ void handleSlaveCommand(const String parts[], int partCount) {
 }
 
 void handleStatusCommand(const String parts[], int partCount) {
+    const uint16_t chipRevision = ESP.getChipRevision();
+    outLine("");
+    outLine("ESP32-P4", C_CYAN);
+    outLine("--------");
+    outLine("Chip revision: " + String(chipRevision / 100) + "." +
+            (chipRevision % 100 < 10 ? "0" : "") + String(chipRevision % 100));
+    outLine("CPU clock: " + String(ESP.getCpuFreqMHz()) + " MHz");
     outLine("");
     outLine("Wi-Fi status", C_CYAN);
     outLine("-----------");
@@ -172,6 +179,7 @@ static const CommandEntry commandTable[] = {
     { "free",   handleFreeCommand },
     { "ftp",    handleFtpCommand },
     { "gb",     handleGbCommand },
+    { "gba",    handleGbaCommand },
     { "help",   helpCommandHandler },
     { "ip",     handleIpCommand },
     { "ls",     handleLsCommand },

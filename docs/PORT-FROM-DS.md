@@ -380,6 +380,62 @@ ROM. The picker, DS-Slave controller/keyboard, both display modes, sustained
 emulation, audio, SRAM/save states, menu resume/quit, and return to the shell pass
 the live device run.
 
+### Phase 9 — `gba`
+
+Ported from the Tab5 gpSP work as a deliberately separate application image.
+The normal DOLL-OS image contains only the recursive `/sd/gba` picker,
+checksummed NVS launch record, OTA partition selection, and recovery path. The
+`emulator` ota_1 slot initializes only the CrowPanel DSI panel, 1-bit
+SDMMC, DS-Slave UART, direct-I2S output, and the no-JIT P4 gpSP core. Wi-Fi,
+FTP, shell history/canvas, Dapper, radio decoding, LittleFS, and the original
+Game Boy core never enter the gameplay image.
+
+The flash layout follows the proven Tab5 split: app0 remains 6.25 MiB,
+`emulator` is 3 MiB at `0x650000`, LittleFS begins at `0x950000`, and NVS plus
+otadata are shared across both images. The UART-only minimal build with the
+asynchronous audio sink is 932,048 bytes. A failed or interrupted launch record
+returns to app0; a normal quit flushes SRAM, selects app0, and restarts.
+
+That first partition-table transition relocates LittleFS and resets internal
+settings/apps, so `flash-dual-images.ps1` requires an explicit acknowledgement
+after the handler backs up anything needed to SD. The SD partition and NVS are
+not reformatted by this layout change.
+
+The GBA's 240x160 frame is shown at a crisp centered 3x (720x480). PPA performs
+the RGB565 scale directly into the 1024x600 DSI framebuffer, with a software
+fallback. DS-Slave supplies D-pad/A/B/Start/Select plus menu/quit; its existing
+eight-bit gamepad packet has no separate GBA shoulder bits. The emulator has no
+touch overlay or alternate input path: L and R remain unavailable until the UART
+protocol is extended. Battery SRAM uses `.sav` beside the ROM and manual states
+use `.gstate`.
+
+The gpSP core and its sound mixer remain on Arduino's core 1 because they share
+live emulator state. `DOLL_GBA_ASYNC_AUDIO=1` instead moves the safe boundary:
+after each frame, core 1 drains the mixed samples into scratch storage and
+non-blockingly queues a copied PCM packet. A priority-3 task pinned to core 0
+applies the captured volume and performs the potentially blocking I2S write.
+Two PSRAM-backed packet slots bound ownership and memory use; a full queue drops
+that host packet rather than stalling emulation. `[gba worker]` reports the
+average sink time, packet count, and drops beside the existing `[gba perf]`
+core-1 handoff time. `build-gba.ps1 -AsyncAudio 0` provides the synchronous A/B
+fallback; `flash-dual-images.ps1 -GbaAsyncAudio 0` passes it through. These
+periodic lines and the immediate `image=gba-audio-smp-v1` banner use the same C
+stdout route as the visible gpSP core log instead of Arduino's separate HW-CDC
+`Serial` path. The banner also reports the running partition label and address.
+`flash-gba-image.ps1` can update only the already-provisioned
+`emulator` slot and verifies a SHA-256 readback before declaring success.
+
+Both build scripts default to Arduino's pre-v3 P4 profile at 360 MHz. `status`
+reports the silicon revision and live clock. `-ChipVariant postv3` selects the
+400 MHz profile, but must be used for both images only on revision-3.00-or-newer
+hardware.
+
+**Exit status:** source, the default asynchronous-audio image, and its synchronous
+360 MHz A/B fallback compile. ROM compatibility, frame-rate change, zero-drop
+audio, PPA orientation, UART-only controls, save/state persistence, crash
+recovery, clean return, and the revision-3 400 MHz profile are not yet
+hardware-verified on this CrowPanel.
+
 ## Never sleep mid-frame on this panel
 
 The rule that came out of Phase 4, and the one thing here that is genuinely

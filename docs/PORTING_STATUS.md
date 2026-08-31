@@ -76,6 +76,15 @@ The plan, the phase order, and what each phase is gated on live in
 - [x] Phase 8 -- `gb` code complete and hardware-verified. The current DS
       gnuboy core, recursive `/sd/gb` picker, DS-Slave game mode, SRAM/states,
       shared audio, and a 4x 640x576 internal-strip DSI scaler compile on P4.
+- [ ] Phase 9 -- `gba` dual-image port is code- and build-complete. DOLL-OS
+      keeps only the recursive `/sd/gba` picker and NVS/OTA handoff; the 3 MiB
+      `emulator` partition boots a 932,048-byte minimal gpSP image containing
+      only the DSI panel, SDMMC, DS-Slave UART, direct-I2S audio, and the no-JIT
+      P4 core. The default image queues copied PCM packets to a core-0 I2S sink;
+      both that build and its synchronous A/B fallback compile at 360 MHz. ROM
+      execution, performance gain/drop telemetry, PPA orientation, UART
+      controls, SRAM/state persistence, clean recovery, and the revision-3
+      400 MHz profile still require device validation.
 
 ## Later milestones
 

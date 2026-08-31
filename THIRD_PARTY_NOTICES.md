@@ -57,3 +57,12 @@ The `gb` command vendors the gnuboy core from `ducalex/retro-go` at commit
 License 2.0. The upstream credits, complete GPLv2 text, source provenance, and
 local patch notes are retained in
 `firmware/DollOS_P4/src/emulator/gnuboy/{CREDITS,COPYING,VENDORED.md}`.
+
+The `gba` command's dedicated image vendors the gpSP-derived core from
+`x213212/gba-p4` at commit `03aeeb07d026fe3138e8cf906e42fb14d00e48b7`,
+under the GNU General Public License 2.0. Upstream provenance, port notes, and
+the complete license text are retained in
+`firmware/DollOS_P4_GBA/src/emulator/gpsp/{DOLL_OS_PORT.md,COPYING}`. The
+CrowPanel host reuses the no-JIT ESP32-P4 interpreter and predecode work from
+the DOLL-OS Tab5 port while replacing Tab5 display, storage, input, and audio
+hardware adapters.

@@ -155,6 +155,42 @@ void AudioOut::onSamples(void* buf, size_t len) {
   }
 }
 
+void AudioOut::onStereoSamples(const int16_t* samples, size_t producedFrames,
+                               size_t clockedFrames) {
+  if (!ready || discard || clockedFrames == 0) return;
+
+  const int volume = radioGetVolume();
+  if (volume <= 0) return;
+
+  size_t offset = 0;
+  while (offset < clockedFrames) {
+    const size_t n = min(kStageFrames, clockedFrames - offset);
+    for (size_t i = 0; i < n; ++i) {
+      const size_t frame = offset + i;
+      const int16_t left = frame < producedFrames && samples
+          ? samples[frame * 2] : 0;
+      const int16_t right = frame < producedFrames && samples
+          ? samples[frame * 2 + 1] : 0;
+      stage[i * 2] = static_cast<int16_t>(
+          static_cast<int32_t>(left) * volume / kVolumeMax);
+      stage[i * 2 + 1] = static_cast<int16_t>(
+          static_cast<int32_t>(right) * volume / kVolumeMax);
+    }
+
+    size_t written = 0;
+    const esp_err_t err = i2s_channel_write(
+        txChan, stage, n * 2 * sizeof(int16_t), &written, pdMS_TO_TICKS(8));
+    const size_t framesWritten = written / (2 * sizeof(int16_t));
+    pushedFrames += framesWritten;
+    if (err != ESP_OK || framesWritten < n) {
+      droppedFrames += (n - framesWritten);
+      underrunCount++;
+      return;
+    }
+    offset += n;
+  }
+}  // Preserves gpSP's left/right mix and clocks startup silence explicitly.
+
 void AudioOut::stats(uint32_t& pushed, uint32_t& dropped, uint32_t& underruns) {
   pushed = pushedFrames;
   dropped = droppedFrames;

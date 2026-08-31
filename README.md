@@ -18,7 +18,13 @@ The current image includes:
 - direct-I2S `.dapp` synthesis, internet radio, and the `/sd/music` player through
   the board's dual NS4168 amplifiers; and
 - the `gb` Game Boy / Game Boy Color emulator with a recursive `/sd/gb`
-  picker, 4x DSI scaler, DS-Slave gamepad controls, sound, SRAM, and save states.
+  picker, 4x DSI scaler, DS-Slave gamepad controls, sound, SRAM, and save states;
+  and
+- the `gba` Game Boy Advance launcher with a recursive `/sd/gba` picker. It
+  reboots into a separate minimal gpSP image, uses a centered 3x PPA scaler,
+  accepts controls only from DS-Slave UART, hands copied PCM packets to a
+  non-blocking core-0 I2S worker, preserves stereo audio/SRAM/states, and returns
+  to DOLL-OS on quit.
 
 The `apps` directory contains 47 CrowPanel-specific `.dapp` packages. Their
 widescreen layouts are tuned for the P4 panel and published through the shared
@@ -77,7 +83,7 @@ Required versions are pinned:
 - ESP32-audioI2S-master 3.4.4.
 
 Run `ps/setup-toolchain.ps1` after putting `arduino-cli` on `PATH`, then run
-`ps/build.ps1`. Upload is deliberately a separate command documented in
+`ps/build.ps1` and `ps/build-gba.ps1`. Upload is deliberately a separate command documented in
 [docs/HARDWARE_BUILD_GUIDE.md](docs/HARDWARE_BUILD_GUIDE.md).
 The default image is rotated 180 degrees; pass `-ScreenRotation 0` to build the
 original native landscape orientation.
@@ -85,6 +91,10 @@ original native landscape orientation.
 Build with `ps/build.ps1` rather than the Arduino IDE. The IDE defaults for
 ESP32-P4 are 4 MB flash with PSRAM disabled; this board is 16 MB with PSRAM,
 and the 1024x600 RGB565 framebuffer does not fit without it.
+
+Both scripts default to the pre-v3 ESP32-P4 profile at 360 MHz. Run `status` on
+the device and use `-ChipVariant postv3` for both images only when it reports
+chip revision 3.00 or newer; that Arduino board profile selects 400 MHz.
 
 ## Repository boundaries
 
