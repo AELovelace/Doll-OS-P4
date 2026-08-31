@@ -34,7 +34,9 @@ The plan, the phase order, and what each phase is gated on live in
 - [x] Phase 3 -- local commands: `Storage.ino` (LittleFS verified; the later
       V1.1 SDMMC mount now compiles but remains hardware-unverified),
       `Calc.ino` + `tinyexpr`, `Dice.ino`, `SysInfo.ino`, `Alias.ino`,
-      `Settings.ino`, `Led.ino` as no-ops. Required adopting DS's
+      `Settings.ino`, `Led.ino` as no-ops. `Power.ino` and the DS-Slave `0xF6`
+      control now provide paired light sleep with GPIO48 wake; this path is
+      compile-verified and needs a live sleep/wake cycle. Required adopting DS's
       `partitions.csv` -- the stock 16MB schemes give their data partition
       subtype `fat`, and LittleFS needs one labelled `spiffs`. **Verified on
       hardware.** A current `--warnings all` build succeeds; warnings originate

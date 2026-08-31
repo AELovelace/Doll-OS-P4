@@ -117,6 +117,7 @@ void displaySetSleeping(bool sleeping) {
         return;
     }
     display.wakeup();                   // Wake the controller without reinitializing panel RAM.
+    delay(120);                         // EK79007 requires 120 ms after sleep-out before visible output.
     display.setBrightness(255);         // Light the preserved framebuffer immediately.
     markDisplayDirty();                 // Repaint everything after the wake state change.
 }

@@ -161,9 +161,15 @@ get `help`.
 ### Phase 3 — local commands
 
 `Storage.ino` with LittleFS paths first, `Calc.ino` and `tinyexpr`, `Dice.ino`,
-`SysInfo.ino`, `Alias.ino`, `Settings.ino`, `Led.ino`.
+`SysInfo.ino`, `Alias.ino`, `Settings.ino`, `Led.ino`. `Power.ino` preserves
+the paired DS-Slave sleep protocol: the slave's `0xF6` control shuts down the
+P4 panel, amplifier, and C6 Wi-Fi path before light sleep; the slave's repeated
+UART wake beacons wake GPIO48 and restore the preserved session. The P4 port
+uses the V1.1 amplifier's active-low enable level and waits the EK79007's
+required 120 ms after sleep-out before restoring its backlight.
 
-**Exit:** the `help` list minus everything networked.
+**Exit:** the `help` list minus everything networked. Paired sleep compiles but
+still requires a full sleep/wake cycle on both boards.
 
 ### Phase 4 — the `.dapp` runtime
 

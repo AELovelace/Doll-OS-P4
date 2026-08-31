@@ -75,8 +75,7 @@ static bool handleKeyboardLinkControl(uint8_t ch) {
             ledPulseInput();
             return true;
         case KEYBOARD_LINK_SYSTEM_SLEEP:
-            //   Phase 3: enterSystemLightSleep(). Ignoring it leaves the panel awake,
-            //   which is the safe direction to be wrong in.
+            enterSystemLightSleep();
             return true;
         case KEYBOARD_LINK_SYSTEM_WAKE:
             return true;   //redundant wake bytes after a GPIO wakeup; always just consumed
