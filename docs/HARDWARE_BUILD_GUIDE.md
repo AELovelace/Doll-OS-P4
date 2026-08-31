@@ -28,6 +28,16 @@ pinned ESP32 core and display libraries. The build script compiles
 default to the SD_MMC backend used by the onboard card; rerun it after reinstalling
 or upgrading that library.
 
+The default build rotates the display and touchscreen 180 degrees for an
+upside-down panel mounting. Build the original native orientation when needed:
+
+```powershell
+.\ps\build.ps1 -ScreenRotation 0
+```
+
+`-ScreenRotation` accepts `0` or `180` so both choices retain the firmware's
+1024x600 landscape layout. The same option can be combined with `-Upload`.
+
 ## Wire DS-Slave to UART1
 
 With both boards powered off:
@@ -59,7 +69,8 @@ guesses a port, which keeps DS-Slave from being overwritten accidentally.
 
 ## Expected first boot
 
-The screen should show `DOLL-OS // P4 BRING-UP`, display/touch status, and UART1
+The screen should show `DOLL-OS // P4 BRING-UP` in the selected orientation,
+display/touch status, and UART1
 byte counters. Typing on the BLE keyboard should increment RX and appear in the
 lower activity panel. Bytes typed in the USB serial monitor are forwarded to
 DS-Slave and increment TX.

@@ -2,18 +2,43 @@
 
 ## Build gate
 
-Run `ps/build.ps1`. A warning-free build is preferred; any accepted warning
-must be described in `docs/PORTING_STATUS.md`.
+Run `ps/sync-bundled-apps.ps1 -Check`, then `ps/build.ps1`. A warning-free
+build is preferred; any accepted warning must be described in
+`docs/PORTING_STATUS.md`.
+
+Compile both supported display orientations before a release:
+
+```powershell
+.\ps\build.ps1
+.\ps\build.ps1 -ScreenRotation 0
+```
+
+Validate the complete Dapper catalog from the sibling DS checkout with
+`node tools/build-dapp-repo.mjs --check`. This checks all 47 CrowPanel packages
+against the P4 AppRunner opcode and resource-limit contract.
+
+## DAPP smoke test
+
+1. Run each bundled app: `adventure`, `tetris`, `snake`, `dappchat`, and
+   `dappstore`; confirm the canvas fills the widescreen terminal band.
+2. Run `dapper refresh`, then install at least one non-bundled package and
+   confirm Dapper selects the `crowpanel-p4` artifact.
+3. Exercise keyboard navigation, Escape, file save/load, HTTP, and audio apps.
+4. Confirm long labels stay inside their panels and no canvas exceeds 120x60.
 
 ## Hardware smoke test
 
 1. Boot with DS-Slave disconnected and confirm the display screen appears.
-2. Touch each screen quadrant and confirm there are no crashes or display noise.
-3. Power down, connect crossed UART RX/TX plus GND, then power both boards.
-4. Type on the paired keyboard and confirm RX counts and visible activity.
-5. Type `STATUS` plus Enter in the CrowPanel USB serial monitor and confirm TX counts.
-6. Confirm the DS-Slave USB console prints the requested status.
-7. Reboot ten times and check for panel corruption, inverted orientation, or boot hangs.
+2. Confirm the status bar shows `VOL` and `BAT`; use Ctrl+Up/Down to verify the
+   volume value changes immediately. Until battery telemetry is identified, the
+   battery value must be `--`, not a fabricated percentage.
+3. Touch each screen quadrant and confirm the touch target follows the displayed
+   orientation without mirrored or inverted coordinates.
+4. Power down, connect crossed UART RX/TX plus GND, then power both boards.
+5. Type on the paired keyboard and confirm RX counts and visible activity.
+6. Type `STATUS` plus Enter in the CrowPanel USB serial monitor and confirm TX counts.
+7. Confirm the DS-Slave USB console prints the requested status.
+8. Reboot ten times and check for panel corruption, inverted orientation, or boot hangs.
 
 ## FTP smoke test
 

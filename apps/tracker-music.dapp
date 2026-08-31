@@ -1,0 +1,1539 @@
+# @dapp-format 1
+# @id tracker-music
+# @name Tracker Music
+# @version 1.7.0
+# @boards crowpanel-p4
+# @runtime >=1.8.0 <2.0.0
+# @echo off
+# @summary A wide CrowPanel P4 song sequencer for the three-channel synth
+# /apps/tracker-music.dapp
+# Arrows move, space toggles a step, z s x d c v g b h n j m play C..B on the
+# selected channel, l and ; play C#/D# one octave up, 1-9 set the octave those
+# keys play in, [] changes pattern, comma/dot moves the song cursor, A assigns
+# pattern to song, P plays song,
+# +/- changes tempo, Enter plays one loop, W cycles the current channel's
+# waveform (sine/triangle/square/sawtooth/noise), H/? helps, S opens save
+# browser, L opens load browser, C clears the current pattern, X trims song
+# length, Y copies the current pattern, V pastes it into the selected pattern,
+# Escape exits.
+
+# CrowPanel P4 keeps the transport, three tracks, song chain and shortcut legend visible.
+CANVAS 100 36
+DIM p1 128
+DIM p2 128
+DIM p3 128
+DIM t1 128
+DIM t2 128
+DIM t3 128
+DIM song 16
+#one-pattern clipboard for Y (copy) / V (paste)
+DIM cp1 16
+DIM cp2 16
+DIM cp3 16
+DIM ct1 16
+DIM ct2 16
+DIM ct3 16
+#keymap[keycode-59] = semitone (0=C..11=B) for the 12 piano-row letter keys
+#(b c d g h j m n s v x z), plus two keys that extend a semitone into the
+#octave above the selected one (l=C#, ;=D#, encoded as semitone+12 so the
+#lookup and the octave-carry math below stay branch-free). -1 for every other
+#key in that keycode range -- including command letters like A/C/H/L/S/W/X and
+#?, which are intercepted earlier in :loop and never reach this array, but are
+#listed explicitly rather than left to a default so nothing reads as a stray
+#note if that ever changes. A lookup table instead of a per-key label chain
+#because AppRunner caps scripts at 512 labels and this file is already dense
+#with per-version save/load branches.
+DIM keymap 64
+SET keymap[0] 15
+SET keymap[1] -1
+SET keymap[2] -1
+SET keymap[3] -1
+SET keymap[4] -1
+SET keymap[5] -1
+SET keymap[6] -1
+SET keymap[7] -1
+SET keymap[8] -1
+SET keymap[9] -1
+SET keymap[10] -1
+SET keymap[11] -1
+SET keymap[12] -1
+SET keymap[13] -1
+SET keymap[14] -1
+SET keymap[15] -1
+SET keymap[16] -1
+SET keymap[17] -1
+SET keymap[18] -1
+SET keymap[19] -1
+SET keymap[20] -1
+SET keymap[21] -1
+SET keymap[22] -1
+SET keymap[23] -1
+SET keymap[24] -1
+SET keymap[25] -1
+SET keymap[26] -1
+SET keymap[27] -1
+SET keymap[28] -1
+SET keymap[29] -1
+SET keymap[30] -1
+SET keymap[31] -1
+SET keymap[32] -1
+SET keymap[33] -1
+SET keymap[34] -1
+SET keymap[35] -1
+SET keymap[36] -1
+SET keymap[37] -1
+SET keymap[38] -1
+SET keymap[39] 7
+SET keymap[40] 4
+SET keymap[41] 3
+SET keymap[42] -1
+SET keymap[43] -1
+SET keymap[44] 6
+SET keymap[45] 8
+SET keymap[46] -1
+SET keymap[47] 10
+SET keymap[48] -1
+SET keymap[49] 13
+SET keymap[50] 11
+SET keymap[51] 9
+SET keymap[52] -1
+SET keymap[53] -1
+SET keymap[54] -1
+SET keymap[55] -1
+SET keymap[56] 1
+SET keymap[57] -1
+SET keymap[58] -1
+SET keymap[59] 5
+SET keymap[60] -1
+SET keymap[61] 2
+SET keymap[62] -1
+SET keymap[63] 0
+#letterCode/isSharp[semitone] build the 2-char grid/status note label without
+#an 11-branch chain (same label-budget reasoning as keymap above)
+DIM letterCode 12
+DIM isSharp 12
+SET letterCode[0] 67
+SET letterCode[1] 67
+SET letterCode[2] 68
+SET letterCode[3] 68
+SET letterCode[4] 69
+SET letterCode[5] 70
+SET letterCode[6] 70
+SET letterCode[7] 71
+SET letterCode[8] 71
+SET letterCode[9] 65
+SET letterCode[10] 65
+SET letterCode[11] 66
+SET isSharp[0] 0
+SET isSharp[1] 1
+SET isSharp[2] 0
+SET isSharp[3] 1
+SET isSharp[4] 0
+SET isSharp[5] 0
+SET isSharp[6] 1
+SET isSharp[7] 0
+SET isSharp[8] 1
+SET isSharp[9] 0
+SET isSharp[10] 1
+SET isSharp[11] 0
+SET channel 1
+SET step 0
+SET pattern 0
+SET patternCount 8
+SET totalsteps 128
+SET songpos 0
+SET songLen 1
+SET bpm 120
+SET wideTones 0
+SET octave 4
+SET tone1 36
+SET tone2 36
+SET tone3 36
+SET wave1 2
+SET wave2 1
+SET wave3 4
+SETSTR saveDir "/apps"
+SETSTR saveName "tracker-music.dat"
+SETSTR savePath "/apps/tracker-music.dat"
+SETSTR browseMode "save"
+GOSUB inittones
+GOSUB initsong
+GOSUB load
+GOSUB draw
+
+:loop
+KEY k
+IF $k = 0 GOTO wait
+IF $k = $kesc GOTO leave
+IF $k = $kleft GOTO left
+IF $k = $kright GOTO right
+IF $k = $kup GOTO up
+IF $k = $kdown GOTO down
+IF $k = $kspace GOTO toggle
+IF $k = $kenter GOTO play
+IF $k = 112 GOTO playsong
+IF $k = 80 GOTO playsong
+IF $k = 43 GOTO faster
+IF $k = 45 GOTO slower
+IF $k = 44 GOTO prevsong
+IF $k = 46 GOTO nextsong
+IF $k = 91 GOTO prevpattern
+IF $k = 93 GOTO nextpattern
+IF $k = 97 GOTO assignsong
+IF $k = 65 GOTO assignsong
+IF $k = 88 GOTO trimsong
+IF $k = 83 GOTO savekey
+IF $k = 76 GOTO loadkey
+IF $k = 67 GOTO clearkey
+IF $k = 119 GOTO cyclewave
+IF $k = 87 GOTO cyclewave
+IF $k = 72 GOTO helpkey
+IF $k = 63 GOTO helpkey
+IF $k = 89 GOTO copykey
+IF $k = 86 GOTO pastekey
+IF $k < 49 GOTO checknote
+IF $k > 57 GOTO checknote
+EXPR octave $k - 48
+GOTO redraw
+:checknote
+IF $k < 59 GOTO wait
+IF $k > 122 GOTO wait
+EXPR koff $k - 59
+SET rawsemi $keymap[$koff]
+IF $rawsemi < 0 GOTO wait
+EXPR octoff floor($rawsemi / 12)
+EXPR semi $rawsemi % 12
+EXPR tone ($octave - 1 + $octoff) * 12 + $semi
+EXPR idx $pattern * 16 + $step
+IF $channel = 1 GOTO setnote1
+IF $channel = 2 GOTO setnote2
+SET tone3 $tone
+SET t3[$idx] $tone
+SET p3[$idx] 1
+GOTO redraw
+:setnote1
+SET tone1 $tone
+SET t1[$idx] $tone
+SET p1[$idx] 1
+GOTO redraw
+:setnote2
+SET tone2 $tone
+SET t2[$idx] $tone
+SET p2[$idx] 1
+GOTO redraw
+
+:cyclewave
+IF $channel = 1 GOTO cyclewave1
+IF $channel = 2 GOTO cyclewave2
+ADD wave3 1
+IF $wave3 <= 4 GOTO redraw
+SET wave3 0
+GOTO redraw
+:cyclewave1
+ADD wave1 1
+IF $wave1 <= 4 GOTO redraw
+SET wave1 0
+GOTO redraw
+:cyclewave2
+ADD wave2 1
+IF $wave2 <= 4 GOTO redraw
+SET wave2 0
+GOTO redraw
+
+:left
+SUB step 1
+IF $step >= 0 GOTO redraw
+SET step 15
+GOTO redraw
+:right
+ADD step 1
+IF $step <= 15 GOTO redraw
+SET step 0
+GOTO redraw
+:up
+SUB channel 1
+IF $channel >= 1 GOTO redraw
+SET channel 3
+GOTO redraw
+:down
+ADD channel 1
+IF $channel <= 3 GOTO redraw
+SET channel 1
+GOTO redraw
+
+:prevpattern
+SUB pattern 1
+IF $pattern >= 0 GOTO redraw
+EXPR pattern $patternCount - 1
+GOTO redraw
+:nextpattern
+ADD pattern 1
+IF $pattern < $patternCount GOTO redraw
+SET pattern 0
+GOTO redraw
+
+:prevsong
+SUB songpos 1
+IF $songpos >= 0 GOTO redraw
+EXPR songpos $songLen - 1
+GOTO redraw
+:nextsong
+ADD songpos 1
+IF $songpos < 16 GOTO nextsong_len
+SET songpos 0
+GOTO redraw
+:nextsong_len
+IF $songpos < $songLen GOTO redraw
+EXPR songLen $songpos + 1
+GOTO redraw
+:assignsong
+SET song[$songpos] $pattern
+GOTO redraw
+:trimsong
+EXPR songLen $songpos + 1
+GOTO redraw
+
+:copykey
+SET copyMode 1
+GOSUB copypaste
+GOTO redraw
+:pastekey
+SET copyMode 0
+GOSUB copypaste
+GOTO redraw
+
+#copies the current pattern to/from the cp1..ct3 clipboard, direction picked
+#by $copyMode (1=copy pattern->clipboard, 0=paste clipboard->pattern). One
+#branching loop instead of two separate copy/paste routines to stay under
+#AppRunner's 512-label cap.
+:copypaste
+SET i 0
+:cpx_loop
+IF $i >= 16 GOTO cpx_done
+EXPR pidx $pattern * 16 + $i
+IF $copyMode = 0 GOTO cpx_paste
+SET cp1[$i] $p1[$pidx]
+SET cp2[$i] $p2[$pidx]
+SET cp3[$i] $p3[$pidx]
+SET ct1[$i] $t1[$pidx]
+SET ct2[$i] $t2[$pidx]
+SET ct3[$i] $t3[$pidx]
+ADD i 1
+GOTO cpx_loop
+:cpx_paste
+SET p1[$pidx] $cp1[$i]
+SET p2[$pidx] $cp2[$i]
+SET p3[$pidx] $cp3[$i]
+SET t1[$pidx] $ct1[$i]
+SET t2[$pidx] $ct2[$i]
+SET t3[$pidx] $ct3[$i]
+ADD i 1
+GOTO cpx_loop
+:cpx_done
+RETURN
+
+:toggle
+EXPR idx $pattern * 16 + $step
+IF $channel = 1 GOTO tog1
+IF $channel = 2 GOTO tog2
+EXPR p3[$idx] 1 - $p3[$idx]
+IF $p3[$idx] = 0 GOTO redraw
+SET t3[$idx] $tone3
+GOTO redraw
+:tog1
+EXPR p1[$idx] 1 - $p1[$idx]
+IF $p1[$idx] = 0 GOTO redraw
+SET t1[$idx] $tone1
+GOTO redraw
+:tog2
+EXPR p2[$idx] 1 - $p2[$idx]
+IF $p2[$idx] = 0 GOTO redraw
+SET t2[$idx] $tone2
+GOTO redraw
+
+:faster
+ADD bpm 10
+IF $bpm <= 300 GOTO redraw
+SET bpm 300
+GOTO redraw
+:slower
+SUB bpm 10
+IF $bpm >= 30 GOTO redraw
+SET bpm 30
+GOTO redraw
+
+:play
+SET playpat $pattern
+GOSUB playpat
+GOTO redraw
+
+:playsong
+SET songplay 0
+:playsong_loop
+IF $songplay >= $songLen GOTO playsong_done
+SET songpos $songplay
+SET pattern $song[$songpos]
+SET playpat $pattern
+GOSUB playpat
+IF $playabort = 1 GOTO playsong_done
+ADD songplay 1
+GOTO playsong_loop
+:playsong_done
+WAVESTOP
+GOTO redraw
+
+:playpat
+SET playabort 0
+EXPR delayms 15000 / $bpm
+SET playstep 0
+:playloop
+EXPR playidx $playpat * 16 + $playstep
+WAVESTOP
+IF $p1[$playidx] = 0 GOTO pl2
+SET tone $t1[$playidx]
+GOSUB notefreq
+SET widx $wave1
+GOSUB wavename
+WAVE 1 $wname $freq 22
+:pl2
+IF $p2[$playidx] = 0 GOTO pl3
+SET tone $t2[$playidx]
+GOSUB notefreq
+SET widx $wave2
+GOSUB wavename
+WAVE 2 $wname $freq 18
+:pl3
+IF $p3[$playidx] = 0 GOTO plwait
+SET tone $t3[$playidx]
+GOSUB notefreq
+SET widx $wave3
+GOSUB wavename
+WAVE 3 $wname $freq 12
+:plwait
+SET step $playstep
+GOSUB draw
+WAIT $delayms
+KEY k
+IF $k = $kesc GOTO playdone
+ADD playstep 1
+IF $playstep < 16 GOTO playloop
+:playdone
+IF $k = $kesc GOTO playabort
+WAVESTOP
+RETURN
+:playabort
+SET playabort 1
+WAVESTOP
+RETURN
+
+:savekey
+GOSUB savebrowser
+GOTO redraw
+:loadkey
+GOSUB loadbrowser
+GOTO redraw
+:clearkey
+SET i 0
+:clearloop
+IF $i >= 16 GOTO redraw
+EXPR idx $pattern * 16 + $i
+SET p1[$idx] 0
+SET p2[$idx] 0
+SET p3[$idx] 0
+SET t1[$idx] $tone1
+SET t2[$idx] $tone2
+SET t3[$idx] $tone3
+ADD i 1
+GOTO clearloop
+
+:helpkey
+GOSUB help
+GOTO redraw
+
+:redraw
+GOSUB draw
+:wait
+WAIT 16
+GOTO loop
+
+:draw
+CLS
+EXPR idx $pattern * 16 + $step
+IF $channel = 1 GOTO cur1
+IF $channel = 2 GOTO cur2
+SET curtone $t3[$idx]
+SET curwave $wave3
+GOTO curdone
+:cur1
+SET curtone $t1[$idx]
+SET curwave $wave1
+GOTO curdone
+:cur2
+SET curtone $t2[$idx]
+SET curwave $wave2
+:curdone
+EXPR patdisp $pattern + 1
+EXPR songdisp $songpos + 1
+SET widx $curwave
+GOSUB wavename
+EXPR cursemi $curtone % 12
+EXPR curoct floor($curtone / 12) + 1
+SET semi $cursemi
+GOSUB notename
+SETSTR tonelabel $nlabel
+APPEND tonelabel "$curoct"
+COLOR pink
+PUT 2 1 "TRACKER MUSIC // P4 STUDIO"
+COLOR white
+PUT 2 3 "PATTERN $patdisp/8     SONG SLOT $songdisp/$songLen     BPM $bpm     OCTAVE $octave"
+PUT 2 4 "CHANNEL $channel      TONE $tonelabel      WAVEFORM $wlabel"
+COLOR cyan
+PUT 10 7 "1    2    3    4    5    6    7    8    9    A    B    C    D    E    F    G"
+SET i 0
+:drawloop
+IF $i >= 16 GOTO drawcursor
+EXPR idx $pattern * 16 + $i
+EXPR x 10 + $i * 5
+IF $p1[$idx] = 0 GOTO d1off
+COLOR pink
+EXPR semi $t1[$idx] % 12
+GOSUB notename
+PUT $x 10 "$nlabel"
+GOTO d2
+:d1off
+COLOR white
+PUT $x 10 "."
+:d2
+IF $p2[$idx] = 0 GOTO d2off
+COLOR cyan
+EXPR semi $t2[$idx] % 12
+GOSUB notename
+PUT $x 15 "$nlabel"
+GOTO d3
+:d2off
+COLOR white
+PUT $x 15 "."
+:d3
+IF $p3[$idx] = 0 GOTO d3off
+COLOR yellow
+EXPR semi $t3[$idx] % 12
+GOSUB notename
+PUT $x 20 "$nlabel"
+GOTO dn
+:d3off
+COLOR white
+PUT $x 20 "."
+:dn
+ADD i 1
+GOTO drawloop
+:drawcursor
+COLOR white
+SET widx $wave1
+GOSUB wavename
+PUT 2 10 "CH1 $wlabel"
+SET widx $wave2
+GOSUB wavename
+PUT 2 15 "CH2 $wlabel"
+SET widx $wave3
+GOSUB wavename
+PUT 2 20 "CH3 $wlabel"
+EXPR x 10 + $step * 5
+EXPR y 5 + $channel * 5
+COLOR green
+PUT $x $y "@"
+COLOR cyan
+PUT 2 25 "SONG"
+SET i 0
+:drawsong
+IF $i >= $songLen GOTO drawsong_done
+EXPR x 9 + $i * 3
+EXPR mark $song[$i] + 1
+IF $i = $songpos GOTO drawsong_sel
+COLOR white
+PUT $x 16 "$mark"
+GOTO drawsong_next
+:drawsong_sel
+COLOR green
+PUT $x 16 "$mark"
+:drawsong_next
+ADD i 1
+GOTO drawsong
+:drawsong_done
+COLOR yellow
+PUT 2 30 "PIANO  Z-M notes   L/; sharps +1 octave   1-9 octave"
+PUT 2 32 "EDIT   ARROWS move   SPACE toggle   [/] pattern   ,/. song   A assign"
+PUT 2 34 "PLAY   ENTER pattern   P song   +/- tempo   H help   S save   L load   ESC quit"
+FLIP
+RETURN
+
+:help
+WAVESTOP
+CLS
+COLOR pink
+PUT 2 1 "TRACKER MUSIC // CONTROLS"
+COLOR white
+PUT 0 2 "arrows  move channels and steps"
+PUT 0 3 "z s x d c v g b h n j m play C..B (piano row)"
+PUT 0 4 "l ; play C#/D# one octave above that"
+PUT 0 5 "1-9     set the octave those keys play in"
+PUT 0 6 "space   toggle note    enter play pattern"
+PUT 0 7 "P       play song      [ / ] switch pattern"
+PUT 0 8 "Y       copy pattern   V paste pattern"
+PUT 0 9 "W       cycle channel's waveform"
+PUT 0 10 ", / .   move song cursor, . extends"
+PUT 0 12 "A       assign pattern to song slot"
+PUT 0 14 "S       save browser   L load browser"
+PUT 0 16 "N       new dir in save/load browser"
+PUT 0 18 "+/- tempo  C clear pattern  X trim  esc quit"
+COLOR cyan
+PUT 2 32 "SIN / TRI / SQR / SAW / NSE are the five waveform labels."
+PUT 2 34 "Press any key to return to the studio."
+FLIP
+:helpwait
+WAIT 16
+KEY hk
+IF $hk = 0 GOTO helpwait
+RETURN
+
+#looks up $widx (0=sine 1=triangle 2=square 3=sawtooth, else noise) into
+#$wname (the WAVE opcode's kind argument) and $wlabel (3-char row display)
+:wavename
+IF $widx = 0 GOTO wn_sine
+IF $widx = 1 GOTO wn_tri
+IF $widx = 2 GOTO wn_sq
+IF $widx = 3 GOTO wn_saw
+SETSTR wname "noise"
+SETSTR wlabel "NSE"
+RETURN
+:wn_sine
+SETSTR wname "sine"
+SETSTR wlabel "SIN"
+RETURN
+:wn_tri
+SETSTR wname "triangle"
+SETSTR wlabel "TRI"
+RETURN
+:wn_sq
+SETSTR wname "square"
+SETSTR wlabel "SQR"
+RETURN
+:wn_saw
+SETSTR wname "sawtooth"
+SETSTR wlabel "SAW"
+RETURN
+
+#looks up $semi (0=C 1=C# 2=D ... 11=B) into $nlabel, a 2-char row label, via
+#the letterCode/isSharp tables (naturals pad with a trailing space so sharps
+#and naturals line up in the grid)
+:notename
+SET nc $letterCode[$semi]
+CHR nlabel $nc
+IF $isSharp[$semi] = 0 GOTO nn_natural
+APPEND nlabel "#"
+GOTO nn_done
+:nn_natural
+APPEND nlabel " "
+:nn_done
+RETURN
+
+#converts $tone (absolute pitch index, (octave-1)*12+semitone, octave 1-9) into
+#$freq via equal temperament (A4=440Hz=index 45, since MIDI note = tone+24).
+#Clamped to WAVE's 1..12000Hz range -- the very top of octave 9 would otherwise
+#exceed it and make WAVE reject the call outright.
+:notefreq
+EXPR freq 440 * pow(2, ($tone - 45) / 12)
+IF $freq <= 12000 GOTO nf_hi_ok
+SET freq 12000
+:nf_hi_ok
+IF $freq >= 1 GOTO nf_lo_ok
+SET freq 1
+:nf_lo_ok
+RETURN
+
+:inittones
+SET i 0
+:initloop
+IF $i >= $totalsteps GOTO initdone
+SET t1[$i] $tone1
+SET t2[$i] $tone2
+SET t3[$i] $tone3
+ADD i 1
+GOTO initloop
+:initdone
+RETURN
+
+:initsong
+SET songpos 0
+SET songLen 1
+SET i 0
+:initsong_loop
+IF $i >= 16 GOTO initsong_done
+SET song[$i] 0
+ADD i 1
+GOTO initsong_loop
+:initsong_done
+RETURN
+
+:savebrowser
+WAVESTOP
+SETSTR browseMode "save"
+SET savePick 0
+SET savePage 0
+SETSTR saveMsg ""
+GOTO sb_loop
+:loadbrowser
+WAVESTOP
+SETSTR browseMode "load"
+SET savePick 0
+SET savePage 0
+SETSTR saveMsg ""
+:sb_loop
+GOSUB sb_draw
+WAIT 16
+KEY sk
+IF $sk = 0 GOTO sb_loop
+IF $sk = $kesc GOTO sb_done
+IF $sk = $kup GOTO sb_up
+IF $sk = $kdown GOTO sb_down
+IF $sk = $kenter GOTO sb_enter
+IF $sk = $kback GOTO sb_parent_key
+IF $sk = 117 GOTO sb_parent_key
+IF $sk = 85 GOTO sb_parent_key
+IF $sk = 110 GOTO sb_mkdir
+IF $sk = 78 GOTO sb_mkdir
+IF $sk = 115 GOTO sb_saveas
+IF $sk = 83 GOTO sb_saveas
+GOTO sb_loop
+:sb_up
+SUB savePick 1
+IF $savePick >= 0 GOTO sb_up_page
+SET savePick 0
+:sb_up_page
+EXPR minpick $savePage * 24
+IF $savePick >= $minpick GOTO sb_loop
+SUB savePage 1
+IF $savePage >= 0 GOTO sb_loop
+SET savePage 0
+GOTO sb_loop
+:sb_down
+GOSUB sb_refresh_count
+IF $saveCount <= 0 GOTO sb_loop
+ADD savePick 1
+IF $savePick < $saveCount GOTO sb_down_page
+EXPR savePick $saveCount - 1
+:sb_down_page
+EXPR nextpage $savePage + 1
+EXPR maxpick $nextpage * 24
+IF $savePick < $maxpick GOTO sb_loop
+ADD savePage 1
+GOTO sb_loop
+:sb_enter
+GOSUB sb_select
+IF $selected = 0 GOTO sb_loop
+IFEQ $sbtype "D" GOTO sb_opendir
+IFEQ $browseMode "load" GOTO sb_loadfile
+GOTO sb_loop
+:sb_loadfile
+GOSUB sb_join_entry
+SETSTR savePath $saveTarget
+GOSUB load
+GOTO sb_done
+:sb_opendir
+GOSUB sb_join_entry
+SETSTR saveDir $saveTarget
+SET savePick 0
+SET savePage 0
+SETSTR saveMsg ""
+GOTO sb_loop
+:sb_parent_key
+GOSUB sb_parent
+SET savePick 0
+SET savePage 0
+SETSTR saveMsg ""
+GOTO sb_loop
+:sb_mkdir
+INPUT saveName "directory name> "
+LEN n $saveName
+IF $n = 0 GOTO sb_loop
+GOSUB sb_join
+FMKDIR $saveTarget
+IF $fok = 1 GOTO sb_mkdir_ok
+SETSTR saveMsg "could not create directory"
+GOTO sb_loop
+:sb_mkdir_ok
+SETSTR saveDir $saveTarget
+SET savePick 0
+SET savePage 0
+SETSTR saveMsg "directory created"
+GOTO sb_loop
+:sb_saveas
+IFEQ $browseMode "load" GOTO sb_loop
+INPUT saveName "save name> "
+LEN n $saveName
+IF $n = 0 GOTO sb_loop
+GOSUB sb_join
+SETSTR savePath $saveTarget
+GOSUB save
+IF $fok = 1 GOTO sb_done
+SETSTR saveMsg "save failed"
+GOTO sb_loop
+:sb_done
+FDELETE "/tracker-save.list"
+RETURN
+
+:sb_draw
+CLS
+COLOR pink
+SETSTR sbtitle "SAVE TRACKER"
+IFEQ $browseMode "load" GOTO sb_draw_title_load
+GOTO sb_draw_title_done
+:sb_draw_title_load
+SETSTR sbtitle "LOAD TRACKER"
+:sb_draw_title_done
+PUT 2 1 "$sbtitle // P4 FILE DESK"
+COLOR white
+PUT 2 3 "$saveDir"
+GOSUB sb_refresh_count
+IF $fok = 0 GOTO sb_draw_fail
+FOPEN "/tracker-save.list" read
+IF $fok = 0 GOTO sb_draw_fail
+EXPR skip $savePage * 24
+SET index 0
+:sb_skip
+IF $index >= $skip GOTO sb_show
+FREAD line
+IF $feof = 1 GOTO sb_empty
+ADD index 1
+GOTO sb_skip
+:sb_show
+SET shown 0
+:sb_show_one
+IF $shown >= 24 GOTO sb_draw_footer
+FREAD line
+IF $feof = 1 GOTO sb_draw_footer
+GOSUB sb_parserow
+EXPR row 5 + $shown
+SUBSTR showname $sbname 0 82
+IF $index = $savePick GOTO sb_show_sel
+COLOR white
+GOTO sb_show_color
+:sb_show_sel
+COLOR green
+:sb_show_color
+IFEQ $sbtype "D" GOTO sb_show_dir
+PUT 2 $row "$showname"
+GOTO sb_show_next
+:sb_show_dir
+PUT 2 $row "[$showname]"
+:sb_show_next
+ADD shown 1
+ADD index 1
+GOTO sb_show_one
+:sb_empty
+COLOR white
+PUT 2 7 "(empty)"
+:sb_draw_footer
+FCLOSE
+COLOR yellow
+PUT 2 30 "$saveMsg"
+PUT 2 32 "UP/DOWN choose   ENTER open   BACKSPACE/U parent"
+IFEQ $browseMode "load" GOTO sb_draw_footer_load
+PUT 2 34 "S save here   N new directory   ESC cancel"
+PUT 58 34 "FILE  $saveName"
+GOTO sb_draw_footer_done
+:sb_draw_footer_load
+PUT 2 34 "ENTER loads file   N new directory   ESC cancel"
+:sb_draw_footer_done
+FLIP
+RETURN
+:sb_draw_fail
+FCLOSE
+COLOR red
+PUT 2 7 "cannot list directory"
+COLOR yellow
+PUT 2 34 "BACKSPACE/U parent   ESC cancel"
+FLIP
+RETURN
+
+:sb_refresh_count
+FLIST $saveDir "/tracker-save.list"
+IF $fok = 0 GOTO sb_count_fail
+SET saveCount 0
+FOPEN "/tracker-save.list" read
+IF $fok = 0 GOTO sb_count_done
+:sb_count_loop
+FREAD line
+IF $feof = 1 GOTO sb_count_done
+ADD saveCount 1
+GOTO sb_count_loop
+:sb_count_fail
+SET saveCount 0
+:sb_count_done
+FCLOSE
+RETURN
+
+:sb_select
+SET selected 0
+GOSUB sb_refresh_count
+IF $saveCount <= 0 GOTO sb_select_done
+IF $savePick < $saveCount GOTO sb_select_open
+EXPR savePick $saveCount - 1
+:sb_select_open
+FOPEN "/tracker-save.list" read
+IF $fok = 0 GOTO sb_select_done
+SET index 0
+:sb_select_loop
+FREAD line
+IF $feof = 1 GOTO sb_select_done
+IF $index = $savePick GOTO sb_select_found
+ADD index 1
+GOTO sb_select_loop
+:sb_select_found
+GOSUB sb_parserow
+SET selected 1
+:sb_select_done
+FCLOSE
+RETURN
+
+:sb_parserow
+SUBSTR sbtype $line 0 1
+LEN linelen $line
+SET i 2
+:sb_prscan
+IF $i >= $linelen GOTO sb_prbad
+CHARAT ch $line $i
+IF $ch = 124 GOTO sb_prfound
+ADD i 1
+GOTO sb_prscan
+:sb_prfound
+EXPR count $i - 2
+SUBSTR sbname $line 2 $count
+RETURN
+:sb_prbad
+SETSTR sbtype "?"
+SETSTR sbname $line
+RETURN
+
+:sb_join
+IFEQ $saveDir "/" GOTO sb_joinroot
+SETSTR saveTarget $saveDir
+APPEND saveTarget "/"
+APPEND saveTarget $saveName
+RETURN
+:sb_joinroot
+SETSTR saveTarget "/"
+APPEND saveTarget $saveName
+RETURN
+
+:sb_join_entry
+IFEQ $saveDir "/" GOTO sb_join_entry_root
+SETSTR saveTarget $saveDir
+APPEND saveTarget "/"
+APPEND saveTarget $sbname
+RETURN
+:sb_join_entry_root
+SETSTR saveTarget "/"
+APPEND saveTarget $sbname
+RETURN
+
+:sb_parent
+IFEQ $saveDir "/" GOTO sb_parent_done
+LEN n $saveDir
+SET i 0
+SET last 0
+:sb_parscan
+IF $i >= $n GOTO sb_parcut
+CHARAT ch $saveDir $i
+IF $ch <> 47 GOTO sb_parnext
+SET last $i
+:sb_parnext
+ADD i 1
+GOTO sb_parscan
+:sb_parcut
+IF $last > 0 GOTO sb_parsub
+SETSTR saveDir "/"
+RETURN
+:sb_parsub
+SUBSTR saveDir $saveDir 0 $last
+:sb_parent_done
+RETURN
+
+:save
+FOPEN $savePath write
+IF $fok = 0 GOTO svdone
+FWRITE "TM5"
+FWRITE "$bpm"
+FWRITE "$tone1 $tone2 $tone3"
+FWRITE "$wave1 $wave2 $wave3"
+FWRITE "$octave"
+FWRITE "$pattern"
+FWRITE "$patternCount"
+FWRITE "$songpos"
+FWRITE "$songLen"
+SETSTR line ""
+SET i 0
+:svsong
+IF $i >= 16 GOTO svsong_write
+SET val $song[$i]
+ADD val 48
+CHR one $val
+APPEND line $one
+ADD i 1
+GOTO svsong
+:svsong_write
+FWRITE "$line"
+SET pat 0
+:svpat
+IF $pat >= $patternCount GOTO svdone
+SET row 1
+:svrow
+IF $row > 3 GOTO svtones
+SETSTR line ""
+SET i 0
+:svbits
+IF $i >= 16 GOTO svwrite
+EXPR idx $pat * 16 + $i
+IF $row = 1 GOTO sv1
+IF $row = 2 GOTO sv2
+SET bit $p3[$idx]
+GOTO svadd
+:sv1
+SET bit $p1[$idx]
+GOTO svadd
+:sv2
+SET bit $p2[$idx]
+:svadd
+IF $bit = 0 GOTO svzero
+APPEND line "1"
+GOTO svn
+:svzero
+APPEND line "0"
+:svn
+ADD i 1
+GOTO svbits
+:svwrite
+FWRITE "$line"
+ADD row 1
+GOTO svrow
+:svtones
+SET row 1
+:svtrow
+IF $row > 3 GOTO svnextpat
+SETSTR line ""
+SET i 0
+:svtbits
+IF $i >= 16 GOTO svtwrite
+EXPR idx $pat * 16 + $i
+IF $row = 1 GOTO svt1
+IF $row = 2 GOTO svt2
+SET val $t3[$idx]
+GOTO svtadd
+:svt1
+SET val $t1[$idx]
+GOTO svtadd
+:svt2
+SET val $t2[$idx]
+:svtadd
+IF $i = 0 GOTO svtfirst
+APPEND line " "
+:svtfirst
+APPEND line "$val"
+ADD i 1
+GOTO svtbits
+:svtwrite
+FWRITE "$line"
+ADD row 1
+GOTO svtrow
+:svnextpat
+ADD pat 1
+GOTO svpat
+:svdone
+FCLOSE
+RETURN
+
+:load
+SET wideTones 0
+FEXISTS have $savePath
+IF $have = 0 GOTO lddone
+FOPEN $savePath read
+IF $fok = 0 GOTO lddone
+FREAD text
+IFEQ $text "TM5" GOTO ldv5
+IFEQ $text "TM4" GOTO ldv4
+IFEQ $text "TM3" GOTO ldv3
+IFEQ $text "TM2" GOTO ldv2
+GOSUB str2num
+IF $got = 0 GOTO lddone
+SET bpm $num
+FREAD line
+SET pos 0
+GOSUB readnum
+SET tone1 $num
+GOSUB readnum
+SET tone2 $num
+GOSUB readnum
+SET tone3 $num
+GOSUB inittones
+SET pat 0
+SET ldabort 0
+GOSUB loadpat
+GOTO lddone
+
+:ldv5
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv5_bpm
+GOTO ldv5_tones
+:ldv5_bpm
+SET bpm $num
+:ldv5_tones
+FREAD line
+SET pos 0
+GOSUB readnum
+SET tone1 $num
+GOSUB readnum
+SET tone2 $num
+GOSUB readnum
+SET tone3 $num
+GOSUB inittones
+FREAD line
+SET pos 0
+GOSUB readnum
+SET wave1 $num
+GOSUB readnum
+SET wave2 $num
+GOSUB readnum
+SET wave3 $num
+GOSUB clampwaves
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv5_octave
+GOTO ldv5_octave_done
+:ldv5_octave
+SET octave $num
+IF $octave >= 1 GOTO ldv5_oct_hi
+SET octave 1
+:ldv5_oct_hi
+IF $octave <= 9 GOTO ldv5_octave_done
+SET octave 9
+:ldv5_octave_done
+SET wideTones 1
+GOTO sharedpat_entry
+
+:ldv4
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv4_bpm
+GOTO ldv4_tones
+:ldv4_bpm
+SET bpm $num
+:ldv4_tones
+FREAD line
+SET pos 0
+GOSUB readnum
+SET tone1 $num
+GOSUB readnum
+SET tone2 $num
+GOSUB readnum
+SET tone3 $num
+GOSUB inittones
+FREAD line
+SET pos 0
+GOSUB readnum
+SET wave1 $num
+GOSUB readnum
+SET wave2 $num
+GOSUB readnum
+SET wave3 $num
+GOSUB clampwaves
+#ldv5 (TM5) jumps in here after its own bpm/tones/waves/octave header, since
+#pattern/count/songpos/songlen/song-bits parsing is identical across versions
+#-- kept in one place instead of a full duplicate to stay under AppRunner's
+#512-label cap. $wideTones (reset in :load, set to 1 only by ldv5) is what
+#tells the shared :loadpat call at the end of this how to parse tone rows.
+:sharedpat_entry
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv4_pattern
+GOTO ldv4_count
+:ldv4_pattern
+SET pattern $num
+IF $pattern >= 0 GOTO ldv4_pat_hi
+SET pattern 0
+:ldv4_pat_hi
+IF $pattern < $patternCount GOTO ldv4_count
+EXPR pattern $patternCount - 1
+:ldv4_count
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv4_count_ok
+SET loadpatterns $patternCount
+GOTO ldv4_songpos
+:ldv4_count_ok
+SET loadpatterns $num
+IF $loadpatterns >= 1 GOTO ldv4_count_high
+SET loadpatterns 1
+:ldv4_count_high
+IF $loadpatterns <= $patternCount GOTO ldv4_songpos
+SET loadpatterns $patternCount
+:ldv4_songpos
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv4_songpos_ok
+GOTO ldv4_songlen
+:ldv4_songpos_ok
+SET songpos $num
+IF $songpos >= 0 GOTO ldv4_songpos_hi
+SET songpos 0
+:ldv4_songpos_hi
+IF $songpos < 16 GOTO ldv4_songlen
+SET songpos 15
+:ldv4_songlen
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv4_songlen_ok
+GOTO ldv4_songline
+:ldv4_songlen_ok
+SET songLen $num
+IF $songLen >= 1 GOTO ldv4_songlen_hi
+SET songLen 1
+:ldv4_songlen_hi
+IF $songLen <= 16 GOTO ldv4_songpos_len
+SET songLen 16
+:ldv4_songpos_len
+IF $songpos < $songLen GOTO ldv4_songline
+EXPR songpos $songLen - 1
+:ldv4_songline
+FREAD line
+IF $feof = 1 GOTO lddone
+SET i 0
+:ldv4_songread
+IF $i >= 16 GOTO ldv4_read
+CHARAT val $line $i
+IF $val < 48 GOTO ldv4_songnext
+IF $val > 55 GOTO ldv4_songnext
+SUB val 48
+SET song[$i] $val
+:ldv4_songnext
+ADD i 1
+GOTO ldv4_songread
+:ldv4_read
+SET pat 0
+SET ldabort 0
+:ldv4_pat
+IF $pat >= $loadpatterns GOTO lddone
+GOSUB loadpat
+IF $ldabort = 1 GOTO lddone
+ADD pat 1
+GOTO ldv4_pat
+
+:ldv3
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv3_bpm
+GOTO ldv3_tones
+:ldv3_bpm
+SET bpm $num
+:ldv3_tones
+FREAD line
+SET pos 0
+GOSUB readnum
+SET tone1 $num
+GOSUB readnum
+SET tone2 $num
+GOSUB readnum
+SET tone3 $num
+GOSUB inittones
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv3_pattern
+GOTO ldv3_count
+:ldv3_pattern
+SET pattern $num
+IF $pattern >= 0 GOTO ldv3_pat_hi
+SET pattern 0
+:ldv3_pat_hi
+IF $pattern < $patternCount GOTO ldv3_count
+EXPR pattern $patternCount - 1
+:ldv3_count
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv3_count_ok
+SET loadpatterns $patternCount
+GOTO ldv3_songpos
+:ldv3_count_ok
+SET loadpatterns $num
+IF $loadpatterns >= 1 GOTO ldv3_count_high
+SET loadpatterns 1
+:ldv3_count_high
+IF $loadpatterns <= $patternCount GOTO ldv3_songpos
+SET loadpatterns $patternCount
+:ldv3_songpos
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv3_songpos_ok
+GOTO ldv3_songlen
+:ldv3_songpos_ok
+SET songpos $num
+IF $songpos >= 0 GOTO ldv3_songpos_hi
+SET songpos 0
+:ldv3_songpos_hi
+IF $songpos < 16 GOTO ldv3_songlen
+SET songpos 15
+:ldv3_songlen
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv3_songlen_ok
+GOTO ldv3_songline
+:ldv3_songlen_ok
+SET songLen $num
+IF $songLen >= 1 GOTO ldv3_songlen_hi
+SET songLen 1
+:ldv3_songlen_hi
+IF $songLen <= 16 GOTO ldv3_songpos_len
+SET songLen 16
+:ldv3_songpos_len
+IF $songpos < $songLen GOTO ldv3_songline
+EXPR songpos $songLen - 1
+:ldv3_songline
+FREAD line
+IF $feof = 1 GOTO lddone
+SET i 0
+:ldv3_songread
+IF $i >= 16 GOTO ldv3_read
+CHARAT val $line $i
+IF $val < 48 GOTO ldv3_songnext
+IF $val > 55 GOTO ldv3_songnext
+SUB val 48
+SET song[$i] $val
+:ldv3_songnext
+ADD i 1
+GOTO ldv3_songread
+:ldv3_read
+SET pat 0
+SET ldabort 0
+:ldv3_pat
+IF $pat >= $loadpatterns GOTO lddone
+GOSUB loadpat
+IF $ldabort = 1 GOTO lddone
+ADD pat 1
+GOTO ldv3_pat
+
+:ldv2
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv2_bpm
+GOTO ldv2_tones
+:ldv2_bpm
+SET bpm $num
+:ldv2_tones
+FREAD line
+SET pos 0
+GOSUB readnum
+SET tone1 $num
+GOSUB readnum
+SET tone2 $num
+GOSUB readnum
+SET tone3 $num
+GOSUB inittones
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv2_pattern
+GOTO ldv2_count
+:ldv2_pattern
+SET pattern $num
+IF $pattern >= 0 GOTO ldv2_pat_hi
+SET pattern 0
+:ldv2_pat_hi
+IF $pattern < $patternCount GOTO ldv2_count
+EXPR pattern $patternCount - 1
+:ldv2_count
+FREAD text
+GOSUB str2num
+IF $got = 1 GOTO ldv2_count_ok
+SET loadpatterns $patternCount
+GOTO ldv2_count_clamp
+:ldv2_count_ok
+SET loadpatterns $num
+:ldv2_count_clamp
+IF $loadpatterns >= 1 GOTO ldv2_count_high
+SET loadpatterns 1
+:ldv2_count_high
+IF $loadpatterns <= $patternCount GOTO ldv2_read
+SET loadpatterns $patternCount
+:ldv2_read
+SET pat 0
+SET ldabort 0
+:ldv2_pat
+IF $pat >= $loadpatterns GOTO lddone
+GOSUB loadpat
+IF $ldabort = 1 GOTO lddone
+ADD pat 1
+GOTO ldv2_pat
+
+:loadpat
+SET row 1
+:ldrow
+IF $row > 3 GOTO ldtones
+FREAD line
+IF $feof = 1 GOTO ldpat_abort
+SET i 0
+:ldbits
+IF $i >= 16 GOTO ldnext
+EXPR idx $pat * 16 + $i
+CHARAT bit $line $i
+IF $bit = 49 GOTO ldone
+SET bit 0
+GOTO ldset
+:ldone
+SET bit 1
+:ldset
+IF $row = 1 GOTO ld1
+IF $row = 2 GOTO ld2
+SET p3[$idx] $bit
+GOTO ldn
+:ld1
+SET p1[$idx] $bit
+GOTO ldn
+:ld2
+SET p2[$idx] $bit
+:ldn
+ADD i 1
+GOTO ldbits
+:ldnext
+ADD row 1
+GOTO ldrow
+:ldtones
+#TM5 tone rows are space-separated absolute pitch indices (0..107) instead of
+#the single packed digit older save versions use, since a real note range no
+#longer fits in one ASCII char. One flag-branching loader instead of a fully
+#separate one keeps this under AppRunner's 512-label cap.
+IF $wideTones = 1 GOTO ldtones_wide
+SET row 1
+:ldtrow
+IF $row > 3 GOTO ldpat_done
+FREAD line
+IF $feof = 1 GOTO ldpat_abort
+SET i 0
+:ldtbits
+IF $i >= 16 GOTO ldtnext
+EXPR idx $pat * 16 + $i
+CHARAT val $line $i
+IF $val < 48 GOTO ldtn
+IF $val > 53 GOTO ldtn
+SUB val 48
+IF $row = 1 GOTO ldt1
+IF $row = 2 GOTO ldt2
+SET t3[$idx] $val
+GOTO ldtn
+:ldt1
+SET t1[$idx] $val
+GOTO ldtn
+:ldt2
+SET t2[$idx] $val
+:ldtn
+ADD i 1
+GOTO ldtbits
+:ldtnext
+ADD row 1
+GOTO ldtrow
+:ldtones_wide
+SET row 1
+:ldtrow_wide
+IF $row > 3 GOTO ldpat_done
+FREAD line
+IF $feof = 1 GOTO ldpat_abort
+SET pos 0
+SET i 0
+:ldtbits_wide
+IF $i >= 16 GOTO ldtnext_wide
+GOSUB readnum
+EXPR idx $pat * 16 + $i
+SET val $num
+IF $val >= 0 GOTO ldtclamp_lo_ok
+SET val 0
+:ldtclamp_lo_ok
+IF $val <= 107 GOTO ldtclamp_hi_ok
+SET val 107
+:ldtclamp_hi_ok
+IF $row = 1 GOTO ldt1_wide
+IF $row = 2 GOTO ldt2_wide
+SET t3[$idx] $val
+GOTO ldtn_wide
+:ldt1_wide
+SET t1[$idx] $val
+GOTO ldtn_wide
+:ldt2_wide
+SET t2[$idx] $val
+:ldtn_wide
+ADD i 1
+GOTO ldtbits_wide
+:ldtnext_wide
+ADD row 1
+GOTO ldtrow_wide
+:ldpat_abort
+SET ldabort 1
+:ldpat_done
+RETURN
+:lddone
+FCLOSE
+RETURN
+
+# reads the next integer from line at pos
+:readnum
+SETSTR text ""
+:rnspace
+CHARAT ch $line $pos
+IF $ch <> 32 GOTO rndigits
+ADD pos 1
+GOTO rnspace
+:rndigits
+CHARAT ch $line $pos
+IF $ch < 48 GOTO rnparse
+IF $ch > 57 GOTO rnparse
+CHR one $ch
+APPEND text $one
+ADD pos 1
+GOTO rndigits
+:rnparse
+GOSUB str2num
+RETURN
+
+:str2num
+SET num 0
+SET got 0
+SET j 0
+LEN n $text
+IF $n = 0 GOTO sn_done
+SET got 1
+:sn_loop
+IF $j >= $n GOTO sn_done
+CHARAT digit $text $j
+IF $digit < 48 GOTO sn_bad
+IF $digit > 57 GOTO sn_bad
+SUB digit 48
+MUL num 10
+ADD num $digit
+ADD j 1
+GOTO sn_loop
+:sn_bad
+SET got 0
+:sn_done
+RETURN
+
+#wraps a loaded wave1/wave2/wave3 into 0..4 (sine..noise), in case a hand-edited
+#or corrupted save has something out of range. (($w % 5) + 5) % 5 is a branch-free
+#wrap that works for negatives too (tinyexpr's % is C fmod, sign-of-dividend) --
+#used instead of a clamp specifically to save labels under AppRunner's 512 cap;
+#which exact in-range value a corrupted wave number lands on doesn't matter.
+:clampwaves
+EXPR wave1 (($wave1 % 5) + 5) % 5
+EXPR wave2 (($wave2 % 5) + 5) % 5
+EXPR wave3 (($wave3 % 5) + 5) % 5
+RETURN
+
+:leave
+WAVESTOP
+ENDCANVAS
+PRINT "tracker-music: done"
+EXIT

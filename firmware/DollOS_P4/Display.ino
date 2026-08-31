@@ -165,6 +165,12 @@ void markDisplayDirty() {
     displayCommandDirty = true;
 }
 
+//Let volume and future power telemetry refresh only the thin status band immediately.
+void markDisplayStatusDirty() {
+    displayDirty = true;
+    displayStatusDirty = true;
+}
+
 //not static: AppRunner.ino's FLIP calls it, and it sorts before Display.ino in the
 //concatenated build, so it needs the hoisted prototype only non-static functions get
 void markDisplayTerminalDirty() {
@@ -669,9 +675,19 @@ void drawDisplayStatusBar() {
 
     char statusText[64];
     //MEM is ESP.getFreeHeap(), which this core defines as MALLOC_CAP_INTERNAL only --
-    //PSR is the separate PSRAM pool the big buffers live in
-    snprintf(statusText, sizeof(statusText), "MEM:%luKB PSR:%luKB",
-        (unsigned long)(ESP.getFreeHeap() / 1000), (unsigned long)(ESP.getFreePsram() / 1000));
+    //PSR is the separate PSRAM pool the big buffers live in. Keep the battery slot
+    //visible even when this board cannot measure it; "--" is honest where -1% is not.
+    const unsigned long freeHeapKb = (unsigned long)(ESP.getFreeHeap() / 1000);
+    const unsigned long freePsramKb = (unsigned long)(ESP.getFreePsram() / 1000);
+    const int volume = radioGetVolume();
+    const int batteryPercent = readBatteryPercent();
+    if (batteryPercent >= 0) {
+        snprintf(statusText, sizeof(statusText), "MEM:%luKB PSR:%luKB VOL:%02d BAT:%d%%",
+                 freeHeapKb, freePsramKb, volume, batteryPercent);
+    } else {
+        snprintf(statusText, sizeof(statusText), "MEM:%luKB PSR:%luKB VOL:%02d BAT:--",
+                 freeHeapKb, freePsramKb, volume);
+    }
     frameSprite.setTextDatum(top_right);
     frameSprite.setTextColor(TFT_WHITE, TFT_BLACK);
     frameSprite.drawString(statusText, DISPLAY_WIDTH - DISPLAY_PADDING, 4);

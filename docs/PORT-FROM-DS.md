@@ -432,7 +432,8 @@ worked.
   that may not exist. If the board has one, set `REAR_RGB_LED_PIN` and copy
   `../DS/Led.ino` over it -- its own guards make it work unchanged.
 - **No battery/ADC divider is known on V1.1**, so `battery` is not in the
-  command table and the status bar shows MEM/PSR where DS also shows BAT.
+  command table. The status bar keeps the slot visible as `BAT:--` rather than
+  presenting the stub's `-1` as a real measurement; `VOL` remains live.
 - **Direct-I2S output is audible on hardware.** That verifies the basic clock,
   data, and active-low GPIO30 amplifier path. It does not yet prove both channel
   slots independently, the full volume/mute range, radio streaming, SD music,
