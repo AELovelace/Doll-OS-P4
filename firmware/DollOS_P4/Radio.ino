@@ -1056,6 +1056,7 @@ void radioAdjustVolume(int delta) {
     }
     radioVolume = volume;
     portEXIT_CRITICAL(&radioMux);
+    markDisplayStatusDirty();
     if (radioTaskHandle != NULL) {
         radioPostCommand(RADIO_CMD_VOLUME, NULL, volume);
     }
@@ -1135,6 +1136,7 @@ void handleRadioCommand(const String parts[], int partCount) {
         portENTER_CRITICAL(&radioMux);
         radioVolume = volume;
         portEXIT_CRITICAL(&radioMux);
+        markDisplayStatusDirty();
         if (radioTaskHandle != NULL) {
             radioPostCommand(RADIO_CMD_VOLUME, NULL, volume);
         }

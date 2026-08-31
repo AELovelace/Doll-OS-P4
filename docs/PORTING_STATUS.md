@@ -9,8 +9,13 @@
       D-PHY rail is owned by `lgfx::Bus_DSI`.
 - [x] UART1 reserved for DS-Slave on GPIO47 TX / GPIO48 RX.
 - [x] USB-to-UART diagnostic bridge and on-screen byte counters implemented.
+- [x] Restore the shell's live `VOL` status indicator and reserve `BAT:--` for
+      the V1.1 battery reading until a real ADC or fuel-gauge path is identified.
 - [x] Compile with Arduino-ESP32 3.3.10 and LovyanGFX 1.2.25.
 - [x] Flash and verify panel output on physical hardware.
+- [ ] Default the panel and GT911 transform to 180-degree landscape and retain
+      native orientation through `ps/build.ps1 -ScreenRotation 0`. Both builds
+      compile; final orientation needs a live-panel check.
 - [ ] Verify touch coordinates. GT911 initializes, but nothing in the port
       reads it: DS has no touch precedent, so there is no ported code to test it
       with. See PORT-FROM-DS.md's open questions.
@@ -47,6 +52,10 @@ The plan, the phase order, and what each phase is gated on live in
       be edited. **Verified on hardware.** Needed the mid-frame sleeps removed
       from `appRuntimeYield()` and `appCanvasFlip()` narrowed to one band --
       see PORT-FROM-DS.md, "Never sleep mid-frame on this panel".
+- [x] Port all 47 published `.dapp` packages to the `crowpanel-p4` board ID,
+      using the widescreen layouts shared with the nearly identical Tab5 aspect
+      ratio. The shared Dapper compatibility contract now validates the P4
+      AppRunner source and publishes a distinct P4 artifact for every app.
 - [x] Phase 5 -- `edit`: `Edit.ino` verbatim at DS's full PSRAM caps (128 KB
       buffer, 4,000 lines, 64 undo records). The verified 12pt viewport was
       72x24; the new 9pt face is approximately 91x27 and needs a visual check.
@@ -93,6 +102,8 @@ The plan, the phase order, and what each phase is gated on live in
       output codec is required by Elecrow's documented path.
 - [x] Confirm audible direct-I2S output through the onboard amplifier path.
 - [ ] Validate both speakers, volume/mute and `.dapp` `WAVE`/`WAVESTOP` on hardware.
+- [ ] Verify the status-bar volume changes immediately and the unavailable
+      battery reading renders as `BAT:--`, never `BAT:-1%`.
 - [ ] Validate internet radio streaming over the hosted C6.
 - [ ] Validate recursive `/sd/music` cataloging, MP3 playback and player controls.
 - [x] Validate `gb` with a known-good ROM: picker, controller/keyboard holds,

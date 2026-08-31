@@ -20,9 +20,14 @@ The current image includes:
 - the `gb` Game Boy / Game Boy Color emulator with a recursive `/sd/gb`
   picker, 4x DSI scaler, DS-Slave gamepad controls, sound, SRAM, and save states.
 
-Phases 1-5 are hardware-verified. Phase 6 FTP and the inserted-card transfer path
-are hardware-verified; the remaining Telnet/SSH, MQTT, Asuka, and HTTPS surfaces
-still need focused live tests on this V1.1 panel. The Phase 7 direct-I2S output is now
+The `apps` directory contains 47 CrowPanel-specific `.dapp` packages. Their
+widescreen layouts are tuned for the P4 panel and published through the shared
+Dapper repository under the `crowpanel-p4` board ID. Adventure, Tetris, Snake,
+DappChat, and Dappstore are also embedded in the firmware as system apps.
+
+Phases 1-5 are hardware-verified. The Phase 6 network additions and SD mount
+compile, but still need live C6/Wi-Fi/Telnet and inserted-card tests on this V1.1
+panel before they are called working. The Phase 7 direct-I2S output is now
 audible on hardware; radio streaming, SD music, synth, channel order, and
 volume/mute still need their focused device tests. Phase 8 Game Boy emulation is
 hardware-verified.
@@ -74,6 +79,8 @@ Required versions are pinned:
 Run `ps/setup-toolchain.ps1` after putting `arduino-cli` on `PATH`, then run
 `ps/build.ps1`. Upload is deliberately a separate command documented in
 [docs/HARDWARE_BUILD_GUIDE.md](docs/HARDWARE_BUILD_GUIDE.md).
+The default image is rotated 180 degrees; pass `-ScreenRotation 0` to build the
+original native landscape orientation.
 
 Build with `ps/build.ps1` rather than the Arduino IDE. The IDE defaults for
 ESP32-P4 are 4 MB flash with PSRAM disabled; this board is 16 MB with PSRAM,

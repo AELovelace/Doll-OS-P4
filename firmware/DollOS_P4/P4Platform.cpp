@@ -4,10 +4,20 @@
 #include <esp_err.h>
 #include <esp_ldo_regulator.h>
 
+//Builds default to upside-down landscape; ps/build.ps1 can override this in degrees.
+#ifndef DOLL_SCREEN_ROTATION
+#define DOLL_SCREEN_ROTATION 180
+#endif
+
+#if DOLL_SCREEN_ROTATION != 0 && DOLL_SCREEN_ROTATION != 180
+#error "DOLL_SCREEN_ROTATION must be 0 or 180 so the UI remains 1024x600."
+#endif
+
 DollPanel display;                              // Constructed at startup; init happens in p4PlatformBegin().
 
 namespace {
 esp_ldo_channel_handle_t touchLdo = nullptr;    // Hold ownership of the 3.3 V touch pull-up rail.
+constexpr uint8_t displayRotation = DOLL_SCREEN_ROTATION == 180 ? 2 : 0; // Convert degrees to LovyanGFX quarter-turns.
 
 // The 2.5 V MIPI D-PHY rail on LDO3 is acquired by lgfx::Bus_DSI during display.init(),
 // so this layer only powers the rail LovyanGFX does not manage itself.
@@ -38,7 +48,8 @@ bool p4PlatformBegin() {
         return false;                           // Leave setup in a safe halted state.
     }
 
-    display.setRotation(0);                     // 1024x600 landscape matches the panel's native scan order.
+    display.setRotation(displayRotation);       // Rotate the framebuffer and GT911 touch coordinates together.
+    Serial.printf("[display] rotation %d degrees\n", DOLL_SCREEN_ROTATION); // Report the selected build orientation.
     display.setBrightness(255);                 // Bring the backlight up only once there is a valid framebuffer.
 
     return true;                                // The UI layer can now safely draw.
